@@ -413,6 +413,11 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
           </div>
 
           <div className="actions">
+            {mustRespond && (
+              <button className="offer-chip wide" onClick={() => document.getElementById("offer-panel")?.scrollIntoView({ behavior: "smooth", block: "center" })}>
+                {seats[state.trade!.from].name} offers a trade: tap to answer
+              </button>
+            )}
             <div className="dice-row">
               {dice ? (
                 <>
@@ -513,7 +518,7 @@ function OfferPanel({ state, seats, me, dispatch }: { state: GameState; seats: S
   const t = state.trade!;
   const mine = t.from === me;
   return (
-    <div className="offer" style={{ ["--pc" as string]: PLAYER_COLORS[t.from] }}>
+    <div id="offer-panel" className="offer" style={{ ["--pc" as string]: PLAYER_COLORS[t.from] }}>
       <div className="offer-title">{mine ? "Your offer" : `${seats[t.from].name} offers`}</div>
       <div className="offer-body">
         <div>

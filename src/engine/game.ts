@@ -236,7 +236,7 @@ function fail(msg: string): never {
 function log(s: GameState, player: number | null, text: string) {
   s.log.push({ turn: s.turn, player, text });
   // Long enough for a whole game in the log panel, short enough to keep online updates small.
-  if (s.log.length > 600) s.log.splice(0, s.log.length - 600);
+  if (s.log.length > 1200) s.log.splice(0, s.log.length - 1200);
 }
 
 function pay(s: GameState, p: number, cost: Hand) {
@@ -412,7 +412,7 @@ function applyBuild(s: GameState, a: Extract<Action, { type: "build" }>) {
     s.roads[a.at] = p;
     pl.roadsLeft--;
     s.freeRoadsLeft--;
-    log(s, p, `${pl.name}'s roadBuilding lays a Road.`);
+    log(s, p, `${pl.name} lays a free Road.`);
     updateLongestRoad(s);
     if (s.freeRoadsLeft <= 0 || pl.roadsLeft <= 0 || legalRoadSpots(s, p).length === 0) {
       s.freeRoadsLeft = 0;
@@ -640,7 +640,8 @@ function step(s: GameState, a: Action) {
       }
       s.stats.playerTrades[p]++;
       s.stats.playerTrades[q]++;
-      log(s, p, `${pl.name} trades with ${partner.name}.`);
+      const cards = (h: Hand) => RESOURCES.filter((r) => h[r] > 0).map((r) => `${h[r]} ${RESOURCE_NAME[r]}`).join(" + ");
+      log(s, p, `${pl.name} trades ${cards(t.give)} to ${partner.name} for ${cards(t.get)}.`);
       s.trade = null;
       break;
     }

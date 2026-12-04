@@ -1765,3 +1765,23 @@ input {
   margin-top: 3px;
   padding: 1px 7px;
 }
+
+/* Phone: a pending trade offer can sit off screen above the board; this chip in the bar jumps to it. */
+.offer-chip {
+  display: none;
+}
+@media (max-width: 960px) {
+  .actions > .offer-chip {
+    display: block;
+    grid-column: 1 / -1;
+    grid-row: 3;
+    padding: 8px 10px;
+    border-radius: 12px;
+    border: 1px solid #c58a1d;
+    background: #ffe7a8;
+    color: #5a3a06;
+    font-weight: 700;
+    font-size: 13px;
+    animation: pop 0.25s cubic-bezier(0.2, 1.3, 0.4, 1);
+  }
+}

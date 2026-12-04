@@ -11,4 +11,4 @@ services:
       - key: HOST
         value: 0.0.0.0
       - key: CLIENT_ORIGINS
-        value: https://lanternfall-seven.vercel.app,https://lanternfall-zach-shirleys-projects.vercel.app,https://foundry-arcade.vercel.app
+        value: https://lanternfall-seven.vercel.app,https://lanternfall-zach-shirleys-projects.vercel.app,https://foundry-arcade.vercel.app,https://zach-shirley.github.io

@@ -250,6 +250,26 @@ function respond(s: GameState, p: number, level: BotLevel): Action {
   return { type: "respondTrade", player: p, accept: gain >= 0 };
 }
 
+/** Opponents' combined production of r, counting only those holding cards. */
+function othersMake(s: GameState, p: number, r: Resource): number {
+  let n = 0;
+  for (let q = 0; q < s.playerCount; q++) if (q !== p && handSize(s.players[q].hand) > 0) n += production(s, q)[r];
+  return n;
+}
+
+/** One swap toward the goal: ask for what the others actually produce, give our biggest spare pile (what they make least on ties). */
+function tradeOffer(s: GameState, p: number, need: Hand, spare: Hand): Action | null {
+  const want = RESOURCES.filter((r) => need[r] > 0 && othersMake(s, p, r) > 0).sort((a, b) => othersMake(s, p, b) - othersMake(s, p, a))[0];
+  if (!want) return null;
+  const give = RESOURCES.filter((g) => spare[g] > 0 && g !== want).sort((a, b) => spare[b] - spare[a] || othersMake(s, p, a) - othersMake(s, p, b))[0];
+  if (!give) return null;
+  const offer = emptyHand();
+  offer[give] = spare[give] >= 4 ? 2 : 1;
+  const ask = emptyHand();
+  ask[want] = 1;
+  return { type: "offerTrade", player: p, give: offer, get: ask };
+}
+
 function setupMove(s: GameState, p: number, level: BotLevel): Action {
   if (s.setup.step === "settlement") {
     return { type: "build", player: p, kind: "settlement", at: bestSettlementSpot(s, p, level)! };
@@ -344,18 +364,11 @@ function mainMove(s: GameState, p: number, level: BotLevel): Action {
     const give = RESOURCES.filter((g) => g !== r && spare[g] >= tradeRatio(s, p, g)).sort((a, b) => spare[b] - spare[a])[0];
     if (give) return { type: "bankTrade", player: p, give, get: r };
   }
-  // Offer a swap only when one or two cards short, and only if the others hold enough cards to plausibly have it.
+  // Offer one swap a turn when one or two cards short, and only if the others hold enough cards to plausibly have it.
   const othersCards = s.players.reduce((n, pl2, i) => (i === p ? n : n + handSize(pl2.hand)), 0);
   if (level === "normal" && s.offersThisTurn < 1 && handSize(need) > 0 && handSize(need) <= 2 && othersCards >= 3) {
-    const want = RESOURCES.find((r) => need[r] > 0)!;
-    const give = RESOURCES.filter((g) => spare[g] > 0 && g !== want).sort((a, b) => spare[b] - spare[a])[0];
-    if (give) {
-      const offer = emptyHand();
-      offer[give] = spare[give] >= 4 ? 2 : 1;
-      const ask = emptyHand();
-      ask[want] = 1;
-      return { type: "offerTrade", player: p, give: offer, get: ask };
-    }
+    const offer = tradeOffer(s, p, need, spare);
+    if (offer) return offer;
   }
   // Holding more than 7 cards invites the robber: trade the biggest pile down toward the goal.
   if (level === "normal" && handSize(hand) > 7) {
