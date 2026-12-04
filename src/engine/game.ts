@@ -12,19 +12,30 @@ import {
   type GameState,
   type Hand,
   type DevKind,
+  type GameStats,
   type Player,
   type Resource
 } from "./types";
 
+/** Bank cards per resource: 19 for 2-4 players, 24 on the 5-6 player island. */
 export const BANK_PER_RESOURCE = 19;
+export const BANK_PER_RESOURCE_LARGE = 24;
 
-const DECK: DevKind[] = [
-  ...Array<DevKind>(14).fill("knight"),
-  ...Array<DevKind>(5).fill("victoryPoint"),
-  ...Array<DevKind>(2).fill("roadBuilding"),
-  ...Array<DevKind>(2).fill("yearOfPlenty"),
-  ...Array<DevKind>(2).fill("monopoly")
-];
+function deckFor(large: boolean): DevKind[] {
+  const k = large ? 1 : 0;
+  return [
+    ...Array<DevKind>(14 + 6 * k).fill("knight"),
+    ...Array<DevKind>(5).fill("victoryPoint"),
+    ...Array<DevKind>(2 + k).fill("roadBuilding"),
+    ...Array<DevKind>(2 + k).fill("yearOfPlenty"),
+    ...Array<DevKind>(2 + k).fill("monopoly")
+  ];
+}
+
+export function emptyStats(n: number): GameStats {
+  const z = () => Array<number>(n).fill(0);
+  return { rolls: Array<number>(13).fill(0), produced: z(), blocked: z(), stolen: z(), lostToSteals: z(), discarded: z(), playerTrades: z(), bankTrades: z(), devBought: z() };
+}
 
 export interface NewGameOptions {
   names: string[];
@@ -32,10 +43,11 @@ export interface NewGameOptions {
 }
 
 export function newGame({ names, seed }: NewGameOptions): GameState {
-  if (names.length < 2 || names.length > 4) throw new Error("Hex Settlers needs 2 to 4 players");
+  if (names.length < 2 || names.length > 6) throw new Error("Hex Settlers needs 2 to 6 players");
+  const large = names.length >= 5;
   const rng = new Rng(seed);
-  const board = generateBoard(rng);
-  const deck = rng.shuffle([...DECK]);
+  const board = generateBoard(rng, large ? "large" : "standard");
+  const deck = rng.shuffle(deckFor(large));
   const n = names.length;
   const players: Player[] = names.map((name) => ({
     name,
@@ -50,7 +62,7 @@ export function newGame({ names, seed }: NewGameOptions): GameState {
   const order = [...Array(n).keys(), ...[...Array(n).keys()].reverse()];
   const desert = board.tiles.find((t) => t.terrain === "desert")!;
   const bank = emptyHand();
-  for (const r of RESOURCES) bank[r] = BANK_PER_RESOURCE;
+  for (const r of RESOURCES) bank[r] = large ? BANK_PER_RESOURCE_LARGE : BANK_PER_RESOURCE;
   return {
     version: 1,
     playerCount: n,
@@ -79,7 +91,8 @@ export function newGame({ names, seed }: NewGameOptions): GameState {
     log: [{ turn: 0, player: null, text: "Place your first settlement and road." }],
     lastProduction: null,
     seq: 0,
-    offersThisTurn: 0
+    offersThisTurn: 0,
+    stats: emptyStats(n)
   };
 }
 
@@ -222,7 +235,8 @@ function fail(msg: string): never {
 
 function log(s: GameState, player: number | null, text: string) {
   s.log.push({ turn: s.turn, player, text });
-  if (s.log.length > 80) s.log.splice(0, s.log.length - 80);
+  // Long enough for a whole game in the log panel, short enough to keep online updates small.
+  if (s.log.length > 600) s.log.splice(0, s.log.length - 600);
 }
 
 function pay(s: GameState, p: number, cost: Hand) {
@@ -279,10 +293,13 @@ function checkWin(s: GameState) {
 function produce(s: GameState, roll: number) {
   const owed: Hand[] = s.players.map(() => emptyHand());
   for (const tile of s.board.tiles) {
-    if (tile.number !== roll || tile.id === s.robberTile || tile.terrain === "desert") continue;
+    if (tile.number !== roll || tile.terrain === "desert") continue;
     for (const v of tile.vertices) {
       const b = s.buildings[v];
-      if (b) owed[b.owner][tile.terrain] += b.kind === "city" ? 2 : 1;
+      if (!b) continue;
+      const n = b.kind === "city" ? 2 : 1;
+      if (tile.id === s.robberTile) s.stats.blocked[b.owner] += n;
+      else owed[b.owner][tile.terrain] += n;
     }
   }
   const gains: Hand[] = s.players.map(() => emptyHand());
@@ -300,6 +317,7 @@ function produce(s: GameState, roll: number) {
     }
   }
   s.lastProduction = { roll, gains };
+  gains.forEach((g, p) => (s.stats.produced[p] += handSize(g)));
   s.players.forEach((pl, p) => {
     const g = gains[p];
     const parts = RESOURCES.filter((r) => g[r] > 0).map((r) => `${g[r]} ${RESOURCE_NAME[r]}`);
@@ -452,6 +470,7 @@ function step(s: GameState, a: Action) {
       s.rng = rng.state;
       s.dice = [d1, d2];
       const roll = d1 + d2;
+      s.stats.rolls[roll]++;
       log(s, p, `${pl.name} rolls ${roll}.`);
       if (roll === 7) {
         s.lastProduction = { roll, gains: s.players.map(() => emptyHand()) };
@@ -476,6 +495,7 @@ function step(s: GameState, a: Action) {
       if (!validHand(a.cards)) fail("Bad cards");
       if (handSize(a.cards) !== need) fail(`Discard exactly ${need}`);
       pay(s, p, a.cards);
+      s.stats.discarded[p] += need;
       s.pendingDiscard[p] = 0;
       log(s, p, `${pl.name} drops ${need} cards to the robber.`);
       if (s.pendingDiscard.every((n) => n === 0)) startRobber(s, "main");
@@ -500,6 +520,8 @@ function step(s: GameState, a: Action) {
         s.rng = rng.state;
         victim.hand[r]--;
         pl.hand[r]++;
+        s.stats.stolen[p]++;
+        s.stats.lostToSteals[a.victim]++;
         log(s, p, `${pl.name} steals a card from ${victim.name}.`);
       }
       s.phase = s.robberReturn;
@@ -512,6 +534,7 @@ function step(s: GameState, a: Action) {
       pay(s, p, COSTS.dev);
       const card = s.deck.pop()!;
       pl.newDevCards.push(card);
+      s.stats.devBought[p]++;
       log(s, p, `${pl.name} buys a development card.`);
       break;
     }
@@ -569,6 +592,7 @@ function step(s: GameState, a: Action) {
       pl.hand[a.give] -= ratio;
       s.bank[a.give] += ratio;
       fromBank(s, p, a.get, 1);
+      s.stats.bankTrades[p]++;
       log(s, p, `${pl.name} trades ${ratio} ${RESOURCE_NAME[a.give]} for 1 ${RESOURCE_NAME[a.get]}.`);
       break;
     }
@@ -614,6 +638,8 @@ function step(s: GameState, a: Action) {
         pl.hand[r] += t.get[r] - t.give[r];
         partner.hand[r] += t.give[r] - t.get[r];
       }
+      s.stats.playerTrades[p]++;
+      s.stats.playerTrades[q]++;
       log(s, p, `${pl.name} trades with ${partner.name}.`);
       s.trade = null;
       break;

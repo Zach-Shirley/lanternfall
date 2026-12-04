@@ -1,4 +1,3 @@
-import { tileCenter } from "../engine/board";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   canAfford,
@@ -39,7 +38,7 @@ function useCoarsePointer(): boolean {
   }, []);
   return !!coarse;
 }
-type Modal = null | "trade" | "yearOfPlenty" | "monopoly" | "rules";
+type Modal = null | "trade" | "yearOfPlenty" | "monopoly" | "rules" | "log";
 
 interface Props {
   state: GameState;
@@ -194,7 +193,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
       ? state.board.vertices[pending.id].y
       : pending.kind === "edge"
         ? (state.board.vertices[state.board.edges[pending.id].a].y + state.board.vertices[state.board.edges[pending.id].b].y) / 2
-        : tileCenter(state.board.tiles[pending.id].q, state.board.tiles[pending.id].r).y;
+        : state.board.tiles[pending.id].y;
 
   const doVertex = (v: number) => {
     if (me === null) return;
@@ -268,6 +267,9 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
         </div>
         <div className="topbar-right">
           {banner}
+          <button className="ghost-btn" onClick={() => setModal("log")}>
+            Log
+          </button>
           <button className="ghost-btn" onClick={() => setModal("rules")}>
             Rules
           </button>
@@ -374,7 +376,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
         </section>
 
         <aside className="side">
-          <div className="players">
+          <div className={`players ${state.playerCount >= 5 ? "compact" : ""}`}>
             {state.players.map((pl, p) => {
               const isCur = state.phase === "setup" ? state.setup.order[state.setup.pos] === p : state.current === p;
               const vp = p === me || state.phase === "over" ? victoryPoints(state, p) : publicVictoryPoints(state, p);
@@ -473,6 +475,9 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
           </div>
 
           <div className="log">
+            <button className="log-more" onClick={() => setModal("log")}>
+              Full log ({state.log.length})
+            </button>
             {[...state.log].reverse().slice(0, 40).map((entry, i) => (
               <div key={state.log.length - i} className="log-line" style={{ ["--pc" as string]: entry.player !== null ? PLAYER_COLORS[entry.player] : "#8a7a80" }}>
                 {entry.text}
@@ -496,7 +501,10 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
         <DevModal kind={modal} state={state} me={me} dispatch={dispatch} onClose={() => setModal(null)} />
       )}
       {modal === "rules" && <RulesModal onClose={() => setModal(null)} />}
-      {state.phase === "over" && <GameOver state={state} seats={seats} me={me} onExit={onExit} onNewGame={onNewGame} />}
+      {state.phase === "over" && modal !== "log" && (
+        <GameOver state={state} seats={seats} me={me} onExit={onExit} onNewGame={onNewGame} onLog={() => setModal("log")} />
+      )}
+      {modal === "log" && <LogModal state={state} seats={seats} onClose={() => setModal(null)} />}
     </div>
   );
 }
@@ -686,7 +694,22 @@ function DevModal({ kind, state, me, dispatch, onClose }: { kind: "yearOfPlenty"
   );
 }
 
-function GameOver({ state, seats, me, onExit, onNewGame }: { state: GameState; seats: SeatInfo[]; me: number | null; onExit: () => void; onNewGame?: () => void }) {
+function GameOver({
+  state,
+  seats,
+  me,
+  onExit,
+  onNewGame,
+  onLog
+}: {
+  state: GameState;
+  seats: SeatInfo[];
+  me: number | null;
+  onExit: () => void;
+  onNewGame?: () => void;
+  onLog: () => void;
+}) {
+  const [tab, setTab] = useState<"results" | "stats">("results");
   const ranking = state.players.map((_, p) => p).sort((a, b) => victoryPoints(state, b) - victoryPoints(state, a));
   const w = state.winner!;
   const colors = [...PLAYER_COLORS.slice(0, state.playerCount), "#f7ecd2", "#e9b931"];
@@ -709,7 +732,18 @@ function GameOver({ state, seats, me, onExit, onNewGame }: { state: GameState; s
     </div>
   );
   return (
-    <ModalShell title={w === me ? "You win" : `${seats[w].name} wins`} behind={sky}>
+    <ModalShell title={w === me ? "You win" : `${seats[w].name} wins`} behind={sky} wide>
+      <div className="tabs">
+        <button className={`tab ${tab === "results" ? "active" : ""}`} onClick={() => setTab("results")}>
+          Results
+        </button>
+        <button className={`tab ${tab === "stats" ? "active" : ""}`} onClick={() => setTab("stats")}>
+          Stats
+        </button>
+      </div>
+      {tab === "stats" ? (
+        <GameStatsView state={state} seats={seats} order={ranking} />
+      ) : (
       <div className="final">
         {ranking.map((p) => (
           <div key={p} className={`final-row ${p === w ? "winner" : ""}`} style={{ ["--pc" as string]: PLAYER_COLORS[p] }}>
@@ -733,9 +767,13 @@ function GameOver({ state, seats, me, onExit, onNewGame }: { state: GameState; s
           </div>
         ))}
       </div>
+      )}
       <div className="turn-row">
         <button className="secondary-btn" onClick={onExit}>
           Menu
+        </button>
+        <button className="secondary-btn" onClick={onLog}>
+          Game log
         </button>
         {onNewGame && (
           <button className="primary-btn" onClick={onNewGame}>
@@ -788,6 +826,119 @@ export function RulesModal({ onClose }: { onClose: () => void }) {
           <b>Bonuses:</b> the Longest Road goes to the first unbroken road of 5+; someone must beat it to take it, and an enemy Settlement can cut it.
           The Largest Army goes to the first player with 3 Knights played, and moves only to someone with more.
         </p>
+      </div>
+    </ModalShell>
+  );
+}
+
+const PIPS_OF = (n: number) => 6 - Math.abs(7 - n);
+/** Turn 0 is setup; turns 1..n are round 1, and so on. */
+const roundOf = (turn: number, players: number) => (turn <= 0 ? 0 : Math.floor((turn - 1) / players) + 1);
+
+function GameStatsView({ state, seats, order }: { state: GameState; seats: SeatInfo[]; order: number[] }) {
+  const st = state.stats;
+  const totalRolls = st.rolls.reduce((a, b) => a + b, 0);
+  const max = Math.max(1, ...st.rolls.slice(2), ...Array.from({ length: 11 }, (_, i) => (totalRolls * PIPS_OF(i + 2)) / 36));
+  const rounds = roundOf(state.turn, state.playerCount);
+  const rows: { label: string; title: string; value: (p: number) => number | string }[] = [
+    { label: "Cards rolled", title: "Cards collected from dice rolls", value: (p) => st.produced[p] },
+    { label: "Blocked", title: "Cards the robber stopped them collecting", value: (p) => st.blocked[p] },
+    { label: "Stolen", title: "Cards they stole with the robber", value: (p) => st.stolen[p] },
+    { label: "Lost", title: "Cards stolen from them", value: (p) => st.lostToSteals[p] },
+    { label: "Discarded", title: "Cards dropped on a 7", value: (p) => st.discarded[p] },
+    { label: "Trades", title: "Trades with players / with the bank", value: (p) => `${st.playerTrades[p]} / ${st.bankTrades[p]}` },
+    { label: "Dev cards", title: "Development cards bought", value: (p) => st.devBought[p] },
+    { label: "Knights", title: "Knights played", value: (p) => state.players[p].knightsPlayed },
+    { label: "Road", title: "Longest road length", value: (p) => state.roadLengths[p] }
+  ];
+  return (
+    <div className="stats">
+      <p className="muted small-note">
+        {plural(totalRolls, "roll")} over {plural(rounds, "round")}. Bars show how often each total came up; the line marks the average you'd expect.
+      </p>
+      <div className="dice-chart" role="img" aria-label="How often each dice total was rolled">
+        {Array.from({ length: 11 }, (_, i) => {
+          const n = i + 2;
+          const expected = (totalRolls * PIPS_OF(n)) / 36;
+          return (
+            <div key={n} className="dc-col" title={`${n}: rolled ${st.rolls[n]} times (about ${expected.toFixed(1)} expected)`}>
+              <div className="dc-plot">
+                <div className={`dc-bar ${n === 7 ? "seven" : n === 6 || n === 8 ? "red" : ""}`} style={{ height: `${(st.rolls[n] / max) * 100}%` }}>
+                  {st.rolls[n] > 0 && <span>{st.rolls[n]}</span>}
+                </div>
+                <div className="dc-exp" style={{ bottom: `${(expected / max) * 100}%` }} />
+              </div>
+              <div className="dc-label">{n}</div>
+            </div>
+          );
+        })}
+      </div>
+      {order.length > 3 && <p className="muted small-note scroll-hint">Swipe the table sideways to see every player.</p>}
+      <div className="stats-table-wrap">
+        <table className="stats-table">
+          <thead>
+            <tr>
+              <th />
+              {order.map((p) => (
+                <th key={p} style={{ ["--pc" as string]: PLAYER_COLORS[p] }}>
+                  <span className="seat-dot" /> {seats[p].name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.label}>
+                <th title={row.title}>{row.label}</th>
+                {order.map((p) => (
+                  <td key={p}>{row.value(p)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function LogModal({ state, seats, onClose }: { state: GameState; seats: SeatInfo[]; onClose: () => void }) {
+  const [who, setWho] = useState<number | "all">("all");
+  const rounds = useMemo(() => {
+    const groups: { round: number; entries: GameState["log"] }[] = [];
+    for (const e of state.log) {
+      if (who !== "all" && e.player !== who) continue;
+      const round = roundOf(e.turn, state.playerCount);
+      const last = groups[groups.length - 1];
+      if (last && last.round === round) last.entries.push(e);
+      else groups.push({ round, entries: [e] });
+    }
+    return groups.reverse();
+  }, [state.log, state.playerCount, who]);
+  return (
+    <ModalShell title="Game log" onClose={onClose} wide>
+      <div className="log-filter">
+        <button className={`chip ${who === "all" ? "active" : ""}`} onClick={() => setWho("all")}>
+          Everyone
+        </button>
+        {seats.slice(0, state.playerCount).map((seat, p) => (
+          <button key={p} className={`chip ${who === p ? "active" : ""}`} style={{ ["--pc" as string]: PLAYER_COLORS[p] }} onClick={() => setWho(p)}>
+            <span className="seat-dot" /> {seat.name}
+          </button>
+        ))}
+      </div>
+      <div className="full-log">
+        {rounds.length === 0 && <p className="muted">Nothing yet.</p>}
+        {rounds.map((g) => (
+          <section key={g.round}>
+            <h3>{g.round === 0 ? "Setup" : `Round ${g.round}`}</h3>
+            {[...g.entries].reverse().map((e, i) => (
+              <div key={i} className="log-line" style={{ ["--pc" as string]: e.player !== null ? PLAYER_COLORS[e.player] : "#8a7a80" }}>
+                {e.text}
+              </div>
+            ))}
+          </section>
+        ))}
       </div>
     </ModalShell>
   );

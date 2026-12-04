@@ -1,5 +1,5 @@
 import { memo, useMemo } from "react";
-import { cornerOffset, pips, tileCenter } from "../engine/board";
+import { cornerOffset, pips } from "../engine/board";
 import { RESOURCE_NAME, TERRAIN_NAME } from "../engine/terms";
 import type { Board as BoardData, Building, GameState, Terrain } from "../engine/types";
 import { PLAYER_COLORS, RESOURCE_COLOR, TERRAIN_GRADIENT } from "./theme";
@@ -205,9 +205,12 @@ function HarborBadge({ board, edge, kind }: { board: BoardData; edge: number; ki
   const b = board.vertices[e.b];
   const mx = (a.x + b.x) / 2;
   const my = (a.y + b.y) / 2;
-  const len = Math.hypot(mx, my);
-  const hx = (mx + (mx / len) * 0.66) * S;
-  const hy = (my + (my / len) * 0.66) * S;
+  const tile = board.tiles[e.tiles[0]];
+  const dx = mx - tile.x;
+  const dy = my - tile.y;
+  const len = Math.hypot(dx, dy);
+  const hx = (mx + (dx / len) * 0.66) * S;
+  const hy = (my + (dy / len) * 0.66) * S;
   const color = kind === "any" ? "#f7ecd2" : RESOURCE_COLOR[kind];
   return (
     <g className="harbor">
@@ -234,34 +237,28 @@ function BoardImpl({ state, highlights, hitTiles, hitKey, sparks, onVertex, onEd
   const tilePaths = useMemo(
     () =>
       board.tiles.map((t) => {
-        const c = tileCenter(t.q, t.r);
+        const c = { x: t.x, y: t.y };
         return { cx: c.x * S, cy: c.y * S, d: roundedHex(c.x * S, c.y * S, S * 0.97, 3) };
       }),
     [board]
   );
-  const seaPath = useMemo(() => {
-    const r = S * 5.1;
-    const pts = Array.from({ length: 6 }, (_, i) => {
-      const angle = (Math.PI / 180) * (60 * i);
-      return `${(Math.cos(angle) * r).toFixed(1)},${(Math.sin(angle) * r).toFixed(1)}`;
-    });
-    return `M${pts.join(" L")} Z`;
-  }, []);
-
-  const islandPath = useMemo(() => {
-    const r = S * 4.72;
-    const pts = Array.from({ length: 6 }, (_, i) => {
-      const angle = (Math.PI / 180) * (60 * i);
-      return `${(Math.cos(angle) * r).toFixed(1)},${(Math.sin(angle) * r).toFixed(1)}`;
-    });
-    return `M${pts.join(" L")} Z`;
-  }, []);
+  // Coast and sea follow the island's shape: each tile drawn larger, unioned by overlap.
+  const seaPath = useMemo(() => board.tiles.map((t) => roundedHex(t.x * S, t.y * S, S * 2.05, 40)).join(" "), [board]);
+  const islandPath = useMemo(() => board.tiles.map((t) => roundedHex(t.x * S, t.y * S, S * 1.36, 14)).join(" "), [board]);
+  const viewBox = useMemo(() => {
+    const xs = board.vertices.map((v) => v.x * S);
+    const ys = board.vertices.map((v) => v.y * S);
+    const pad = S * 1.15;
+    const x0 = Math.min(...xs) - pad;
+    const y0 = Math.min(...ys) - pad;
+    return `${x0.toFixed(0)} ${y0.toFixed(0)} ${(Math.max(...xs) + pad - x0).toFixed(0)} ${(Math.max(...ys) + pad - y0).toFixed(0)}`;
+  }, [board]);
 
   const robberTile = board.tiles[state.robberTile];
-  const robberC = tileCenter(robberTile.q, robberTile.r);
+  const robberC = { x: robberTile.x, y: robberTile.y };
 
   return (
-    <svg className="board" viewBox="-330 -310 660 620" role="img" aria-label="Hex Settlers board">
+    <svg className="board" viewBox={viewBox} role="img" aria-label="Hex Settlers board">
       <defs>
         {Object.entries(TERRAIN_GRADIENT).map(([k, [c1, c2]]) => (
           <linearGradient key={k} id={`terrain-${k}`} x1="0" y1="0" x2="0.2" y2="1">
@@ -278,9 +275,12 @@ function BoardImpl({ state, highlights, hitTiles, hitKey, sparks, onVertex, onEd
         </filter>
       </defs>
 
-      <path d={seaPath} fill="#3a7fb4" stroke="#2a628f" strokeWidth={3} className="sea" />
+      <path d={seaPath} fill="#3a7fb4" className="sea" />
       <path d={seaPath} fill="url(#waves)" />
-      <path d={islandPath} fill="#e8d39b" stroke="#c9ad6e" strokeWidth={2} filter="url(#islandShadow)" />
+      <g filter="url(#islandShadow)">
+        <path d={islandPath} fill="#c9ad6e" transform="translate(0,2)" />
+        <path d={islandPath} fill="#e8d39b" />
+      </g>
 
       {board.harbors.map((h) => (
         <HarborBadge key={h.edge} board={board} edge={h.edge} kind={h.kind} />
@@ -370,7 +370,7 @@ function BoardImpl({ state, highlights, hitTiles, hitKey, sparks, onVertex, onEd
         {sparks && hitTiles.flatMap((tid) => {
           const tile = board.tiles[tid];
           if (tile.terrain === "desert") return [];
-          const c = tileCenter(tile.q, tile.r);
+          const c = { x: tile.x, y: tile.y };
           return tile.vertices.flatMap((v, vi) => {
             const b = state.buildings[v];
             if (!b) return [];

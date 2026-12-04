@@ -3,9 +3,20 @@ import type { Board, Edge, Harbor, HarborKind, Terrain, Tile, Vertex } from "./t
 
 const SQRT3 = Math.sqrt(3);
 
-/** Axial coordinates of the 19 land tiles (radius 2), in a stable spiral-free order. */
-export function landCoords(): { q: number; r: number }[] {
+export type BoardSize = "standard" | "large";
+
+/** Axial coordinates of the land tiles: 19 (radius 2) for 2-4 players, 30 (rows 3-4-5-6-5-4-3) for 5-6. */
+export function landCoords(size: BoardSize = "standard"): { q: number; r: number }[] {
   const out: { q: number; r: number }[] = [];
+  if (size === "large") {
+    // Each row down the top half starts half a hex further left; the bottom half ends half a hex further left.
+    for (let r = -3; r <= 3; r++) {
+      const qs = r <= 0 ? -r - 3 : -3;
+      const qe = r <= 0 ? 2 : 2 - r;
+      for (let q = qs; q <= qe; q++) out.push({ q, r });
+    }
+    return out;
+  }
   for (let r = -2; r <= 2; r++) {
     for (let q = -2; q <= 2; q++) {
       if (Math.abs(q + r) <= 2) out.push({ q, r });
@@ -24,29 +35,36 @@ export function cornerOffset(i: number): { x: number; y: number } {
   return { x: Math.cos(angle), y: Math.sin(angle) };
 }
 
-const TERRAIN_BAG: Terrain[] = [
-  ...Array<Terrain>(4).fill("wood"),
-  ...Array<Terrain>(3).fill("brick"),
-  ...Array<Terrain>(4).fill("wool"),
-  ...Array<Terrain>(4).fill("grain"),
-  ...Array<Terrain>(3).fill("ore"),
-  "desert"
-];
+const fill = <T,>(n: number, v: T): T[] => Array<T>(n).fill(v);
 
-const NUMBER_BAG = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
+const BAGS = {
+  standard: {
+    terrain: [...fill<Terrain>(4, "wood"), ...fill<Terrain>(3, "brick"), ...fill<Terrain>(4, "wool"), ...fill<Terrain>(4, "grain"), ...fill<Terrain>(3, "ore"), "desert"] as Terrain[],
+    numbers: [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12],
+    harbors: ["any", "any", "any", "any", "wood", "brick", "wool", "grain", "ore"] as HarborKind[]
+  },
+  large: {
+    terrain: [...fill<Terrain>(6, "wood"), ...fill<Terrain>(5, "brick"), ...fill<Terrain>(6, "wool"), ...fill<Terrain>(6, "grain"), ...fill<Terrain>(5, "ore"), ...fill<Terrain>(2, "desert")],
+    numbers: [2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12],
+    harbors: ["any", "any", "any", "any", "any", "wood", "brick", "wool", "wool", "grain", "ore"] as HarborKind[]
+  }
+};
 
-const HARBOR_BAG: HarborKind[] = ["any", "any", "any", "any", "wood", "brick", "wool", "grain", "ore"];
-
-/** Coastal-edge indices (sorted by angle) that carry harbors: gaps of 3,4,3 keep harbors from sharing a corner. */
+/** Coastal-edge indices (sorted by angle) that carry harbors on the standard island: gaps of 3,4,3 keep harbors from sharing a corner. */
 const HARBOR_SLOTS = [0, 3, 7, 10, 13, 17, 20, 23, 27];
 
-/** Builds the vertex/edge graph for the fixed 19-tile island. Terrain and numbers are filled in by generateBoard. */
-export function buildGeometry(): Board {
-  const coords = landCoords();
+/** Builds the vertex/edge graph for the island. Terrain and numbers are filled in by generateBoard. */
+export function buildGeometry(size: BoardSize = "standard"): Board {
+  const coords = landCoords(size);
+  // Centre the island on the origin (the large layout's axial grid sits half a hex off).
+  const centres = coords.map(({ q, r }) => tileCenter(q, r));
+  const ox = centres.reduce((n, c) => n + c.x, 0) / centres.length;
+  const oy = centres.reduce((n, c) => n + c.y, 0) / centres.length;
   const vertices: Vertex[] = [];
   const keyToVertex = new Map<string, number>();
   const tiles: Tile[] = coords.map(({ q, r }, id) => {
-    const c = tileCenter(q, r);
+    const raw = tileCenter(q, r);
+    const c = { x: raw.x - ox, y: raw.y - oy };
     const vs: number[] = [];
     for (let i = 0; i < 6; i++) {
       const o = cornerOffset(i);
@@ -62,7 +80,7 @@ export function buildGeometry(): Board {
       vertices[v].tiles.push(id);
       vs.push(v);
     }
-    return { id, q, r, terrain: "desert", number: null, vertices: vs };
+    return { id, q, r, x: c.x, y: c.y, terrain: "desert", number: null, vertices: vs };
   });
 
   const edges: Edge[] = [];
@@ -107,25 +125,45 @@ export function coastalEdges(board: Board): number[] {
     .map((m) => m.id);
 }
 
-export function generateBoard(rng: Rng): Board {
-  const board = buildGeometry();
-  const terrains = rng.shuffle([...TERRAIN_BAG]);
+/** Harbor edges spread evenly round the coast, never two on one corner. */
+function harborEdges(board: Board, count: number, rng: Rng, size: BoardSize): number[] {
+  const coast = coastalEdges(board);
+  if (size === "standard") {
+    const offset = rng.int(coast.length);
+    return HARBOR_SLOTS.map((slot) => coast[(slot + offset) % coast.length]);
+  }
+  const shares = (x: number, y: number) => {
+    const a = board.edges[x];
+    const b = board.edges[y];
+    return a.a === b.a || a.a === b.b || a.b === b.a || a.b === b.b;
+  };
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const offset = rng.int(coast.length);
+    const step = coast.length / count;
+    const picks = Array.from({ length: count }, (_, i) => coast[(Math.round(i * step) + offset) % coast.length]);
+    if (picks.every((x, i) => picks.every((y, j) => i === j || !shares(x, y)))) return picks;
+  }
+  throw new Error("could not place harbors");
+}
+
+export function generateBoard(rng: Rng, size: BoardSize = "standard"): Board {
+  const board = buildGeometry(size);
+  const bags = BAGS[size];
+  const terrains = rng.shuffle([...bags.terrain]);
   board.tiles.forEach((t, i) => (t.terrain = terrains[i]));
 
   const land = board.tiles.filter((t) => t.terrain !== "desert");
   // Shuffle numbers until no two red numbers (6 and 8) touch.
-  for (let attempt = 0; attempt < 500; attempt++) {
-    const numbers = rng.shuffle([...NUMBER_BAG]);
+  for (let attempt = 0; attempt < 3000; attempt++) {
+    const numbers = rng.shuffle([...bags.numbers]);
     land.forEach((t, i) => (t.number = numbers[i]));
     const red = land.filter((t) => t.number === 6 || t.number === 8);
     const clash = red.some((a) => red.some((b) => a !== b && tilesAreAdjacent(a, b)));
     if (!clash) break;
   }
 
-  const coast = coastalEdges(board);
-  const kinds = rng.shuffle([...HARBOR_BAG]);
-  const offset = rng.int(coast.length);
-  const harbors: Harbor[] = HARBOR_SLOTS.map((slot, i) => ({ edge: coast[(slot + offset) % coast.length], kind: kinds[i] }));
+  const kinds = rng.shuffle([...bags.harbors]);
+  const harbors: Harbor[] = harborEdges(board, kinds.length, rng, size).map((edge, i) => ({ edge, kind: kinds[i] }));
   for (const h of harbors) {
     const e = board.edges[h.edge];
     board.vertices[e.a].harbor = h.kind;

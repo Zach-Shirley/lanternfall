@@ -11,14 +11,16 @@ import { clearLocalGame, savedLocalGame, useLocalGame, type LocalConfig } from "
 
 type Screen = { kind: "menu" } | { kind: "local"; config: LocalConfig; state?: GameState; key: number } | { kind: "online" };
 
-const BOT_NAMES = ["Wren", "Corvin", "Isolde", "Thane"];
+const BOT_NAMES = ["Wren", "Corvin", "Isolde", "Thane", "Maren", "Oriel"];
 
 function defaultSeats(): SeatInfo[] {
   return [
     { name: "Player 1", kind: "human" },
     { name: BOT_NAMES[1], kind: "bot", level: "normal" },
     { name: BOT_NAMES[2], kind: "bot", level: "normal" },
-    { name: BOT_NAMES[3], kind: "bot", level: "normal" }
+    { name: BOT_NAMES[3], kind: "bot", level: "normal" },
+    { name: BOT_NAMES[4], kind: "bot", level: "normal" },
+    { name: BOT_NAMES[5], kind: "bot", level: "normal" }
   ];
 }
 
@@ -111,7 +113,7 @@ function Menu({
           <div className="setup-row">
             <span className="setup-label">Players</span>
             <div className="seg">
-              {[2, 3, 4].map((n) => (
+              {[2, 3, 4, 5, 6].map((n) => (
                 <button key={n} className={count === n ? "active" : ""} onClick={() => setCount(n)}>
                   {n}
                 </button>

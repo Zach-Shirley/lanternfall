@@ -20,7 +20,7 @@ export interface PublicSeat {
 }
 
 export interface RoomSettings {
-  /** Number of seats, 2 to 4. Empty seats become bots at the start. */
+  /** Number of seats, 2 to 6 (5-6 use the large island). Empty seats become bots at the start. */
   seats: number;
   level: BotLevel;
 }
@@ -78,7 +78,7 @@ export function normalizeCode(code: unknown): string {
 }
 
 export function normalizeSettings(s: Partial<RoomSettings> | undefined, base: RoomSettings = { seats: 4, level: "normal" }): RoomSettings {
-  const seats = Number.isInteger(s?.seats) && s!.seats! >= 2 && s!.seats! <= 4 ? s!.seats! : base.seats;
+  const seats = Number.isInteger(s?.seats) && s!.seats! >= 2 && s!.seats! <= 6 ? s!.seats! : base.seats;
   const level = s?.level === "easy" || s?.level === "normal" ? s.level : base.level;
   return { seats, level };
 }

@@ -1,10 +1,10 @@
 # Hex Settlers
 
-A settle-and-trade board game for 2 to 4 players in the browser. Build settlements and cities on a hex island, connect them with roads, trade Wood, Brick, Wool, Grain and Ore with the other players and the bank, and keep the robber off your tiles. The first to reach 10 VP on their own turn wins.
+A settle-and-trade board game for 2 to 6 players in the browser. Build settlements and cities on a hex island, connect them with roads, trade Wood, Brick, Wool, Grain and Ore with the other players and the bank, and keep the robber off your tiles. The first to reach 10 VP on their own turn wins.
 
 You can play against bots, with friends passing one screen, or online with friends on their own devices, with bots filling any empty seats.
 
-**Status: playable, v0.3 (December 2026).** The full base rules work, along with bots, hot-seat play and online rooms. v0.2 added phone controls with tap-to-confirm, harder-to-exploit bots and some animation. v0.3 replaced the neon night theme and invented names with a classic tabletop look (blue sea, sand border, printed-style tiles) and the genre's plain terms. A later v0.3 pass added board animation (tiles deal in, roads grow, waves drift, a number-token roll pop, confetti on a win) and fixed the phone menu and confirm card. Scripted tests and AI browser play-tests have played it; real groups of people and real phones haven't yet.
+**Status: playable, v0.3 (December 2026).** The full base rules work, along with bots, hot-seat play and online rooms. v0.2 added phone controls with tap-to-confirm, harder-to-exploit bots and some animation. v0.3 replaced the neon night theme and invented names with a classic tabletop look (blue sea, sand border, printed-style tiles) and the genre's plain terms. Later v0.3 passes added 5-6 player games on a larger island, a full game log panel, an end-of-game stats screen, board animation (tiles deal in, roads grow, waves drift, a number-token roll pop, confetti on a win) and fixed the phone menu and confirm card. Scripted tests and AI browser play-tests have played it; real groups of people and real phones haven't yet.
 
 **Play it:** https://lanternfall-seven.vercel.app
 
@@ -15,6 +15,10 @@ Online rooms use a free server that sleeps when nobody is playing. The first con
 | Game | Menu | Phone |
 |---|---|---|
 | ![A game in progress against three bots: settlements, cities and roads on a hex island in a blue sea, the robber on one tile, players and build costs on the right](docs/game.png) | ![The start menu with seat setup](docs/menu.png) | <img src="docs/phone.png" alt="The board at phone width, with the build buttons, dice, Trade and End turn pinned to the bottom" width="220"> |
+
+| 5-6 players | End-of-game stats |
+|---|---|
+| ![A six-player game on the larger 30-tile island with two deserts](docs/six-players.png) | ![The end-of-game Stats tab: a dice histogram against the expected spread and a per-player stats table](docs/stats.png) |
 
 ## How to play in 30 seconds
 
@@ -41,6 +45,10 @@ On a phone, tap a build button, then tap a spot on the board, then tap **Place**
 
 Setup is a snake draft: each player places a Settlement and a Road, then everyone does it again in reverse order. Your second Settlement pays one card from each tile it touches. Each turn you roll two dice, every tile with that number pays its neighbours, and then you build, trade and end your turn. The **Rules** button in the game has the same summary.
 
+**5 or 6 players** play on a larger 30-tile island (rows of 3-4-5-6-5-4-3) with two deserts, 28 number tokens, 11 harbors, 24 of each resource in the bank and a 34-card development deck (20 Knights, 5 Victory Points, 3 each of Road Building, Year of Plenty and Monopoly). Everything else is the same; there is no extra building phase between turns.
+
+**Game log and stats:** the **Log** button (or **Full log** in the side panel) shows the whole game grouped by round, filterable by player. When the game ends, the **Stats** tab shows a dice histogram against the expected spread, and for each player the cards they rolled, cards the robber blocked, steals made and suffered, discards, trades with players and the bank, development cards bought, Knights and road length.
+
 Several humans can share one screen. Between turns a "Pass to …" screen keeps hands hidden, and it also comes up when another player must drop cards or answer a trade.
 
 ## Bots
@@ -55,7 +63,7 @@ Several humans can share one screen. Between turns a "Pass to …" screen keeps 
 
 ## Online
 
-The host creates a room, chooses 2 to 4 seats and the bot level, and shares a five-letter code. Bots fill empty seats when the game starts. Every action is checked by the server, which runs the same rules engine as the browser, and each player is sent only their own cards: other hands arrive as counts, and the development card deck order and dice seed are hidden. A dropped player has 45 seconds to come back before a bot takes the seat, and they can reclaim it afterwards. A player who stalls for 2 minutes has one move made for them.
+The host creates a room, chooses 2 to 6 seats and the bot level, and shares a five-letter code. Bots fill empty seats when the game starts. Every action is checked by the server, which runs the same rules engine as the browser, and each player is sent only their own cards: other hands arrive as counts, and the development card deck order and dice seed are hidden. A dropped player has 45 seconds to come back before a bot takes the seat, and they can reclaim it afterwards. A player who stalls for 2 minutes has one move made for them.
 
 Server: `server/server.ts` (Socket.IO), deployed as a free Render web service at https://lanternfall-server-rncg.onrender.com (`render.yaml`, health check at `/health`).
 
@@ -74,8 +82,8 @@ The build uses relative paths by default, so it also works from a sub-folder. Th
 
 ## Verification
 
-- **Rules tests** (`tests/rules.test.ts`, `tests/board.test.ts`) cover the board geometry (19 tiles, 54 corners, 72 edges), deals with no touching 6/8, harbors that never share a corner, and the snake setup with its second-Settlement payout. Production tests check 1 per Settlement and 2 per City, that the robber blocks its tile, and the bank-shortage rule (two claimants get nothing, one claimant gets what's left). Building tests cover costs, the distance rule, connection, a road blocked by an enemy light, City upgrades and piece limits. Robber tests check discards on a 7, legal moves, steal targets and a Knight played before the roll. There are also tests for development card timing and effects, the Largest Army, Longest Road (needing 5, ties, being cut), bank and harbor rates, player trades, winning, and resource conservation over a long game.
-- **Bot tests** (`tests/bots.test.ts`) play 20 full games with 2, 3 and 4 players at both levels and check that they finish with no illegal moves and in a reasonable number of turns. They also check the trade answers: a player fishing with a fourth offer gets refused, someone ahead on VP gets refused an even swap, and hidden Victory Point cards don't count toward "ahead".
+- **Rules tests** (`tests/rules.test.ts`, `tests/board.test.ts`) cover the board geometry (19 tiles, 54 corners, 72 edges; 30 tiles, 80 corners, 109 edges for 5-6 players, with 11 harbors on separate corners), deals with no touching 6/8, harbors that never share a corner, and the snake setup with its second-Settlement payout. Production tests check 1 per Settlement and 2 per City, that the robber blocks its tile, and the bank-shortage rule (two claimants get nothing, one claimant gets what's left). Building tests cover costs, the distance rule, connection, a road blocked by an enemy building, City upgrades and piece limits. Robber tests check discards on a 7, legal moves, steal targets and a Knight played before the roll. There are also tests for development card timing and effects, the Largest Army, Longest Road (needing 5, ties, being cut), bank and harbor rates, player trades, winning, and resource conservation over a long game.
+- **Bot tests** (`tests/bots.test.ts`) play 26 full games with 2 to 6 players at both levels and check that they finish with no illegal moves and in a reasonable number of turns, and that the end-of-game stats add up (steals made equal steals suffered). They also check the trade answers: a player fishing with a fourth offer gets refused, someone ahead on VP gets refused an even swap, and hidden Victory Point cards don't count toward "ahead".
 - **Server tests** (`tests/server.test.ts`) create and join a room, check that only the host can start, that a seat can't act for another seat, and that bots fill seats. They also check that other hands are hidden and the RNG state is not sent, and that a seat resumes with its token and is refused with a wrong one.
 - **Checked by hand in a browser:** setup, rolling, production flashes, building, the Knight, moving the robber and choosing a victim, player trades, and a two-tab online room.
 - **Phone checks (v0.2):** scripted Playwright runs on an emulated iPhone 13 (390 by 664) checked that the hand fits above the bottom action bar, that the confirm card appears and places a Road, that the roll pop and sparks appear, and the game-over screen. `scripts/hero.ts` and `scripts/screenshots.ts` regenerate the README images.
@@ -102,13 +110,14 @@ The build uses relative paths by default, so it also works from a sub-folder. Th
     - the status line read "roadBuilding is building" during another player's Road Building;
     - the roll pop could cover the game-over screen.
   - Not fixed: bots still make many 1-for-1 offers that nobody takes. Throttling them cut offers by two thirds but measurably weakened the bots (below), so the old rule stayed.
+- **Final AI play-test (2026-12-04, v0.3 with 5-6 players, log and stats):** a Sonnet agent played a full 6-player game through the interface against five bots (60 turns, Oriel won 10 to 6), 25 turns of a 2-player game, a 6-player game on an emulated iPhone 13 to turn 37, and a hot-seat game. It saw no console errors and no horizontal scrolling; the dice histogram summed to the roll count and steals made equalled steals suffered; the "Pass to …" screen hid the previous hand completely. Fixed from it: log rounds were numbered one off, the 6-player stats table hid columns on a phone (the label column now stays put and a hint says to swipe), and with 6 players the side-panel log was pushed off screen (player cards are now compact). Not exercised by it: Year of Plenty and Monopoly in the 6-player game.
 - **Never tested:** real phones and touch screens (only emulated), sound on real speakers, real groups of people, long online sessions on the free server.
 
 ## Known limitations
 
 - Desktop first. Phones work, with bigger tap targets, a confirm step for every placement and controls pinned to the bottom, but the board is still small on a phone, and none of this has been tried on a real device.
 - Bots are heuristic, not search-based. A strong human should beat Normal.
-- Only the base game: no expansions, custom maps or house-rule toggles yet.
+- The base game plus a 5-6 player island; no other expansions, custom maps or house-rule toggles yet. The 5-6 player game has no special building phase between turns.
 - Online rooms live in server memory, so a server restart ends any games in progress. The free server sleeps after inactivity.
 
 ## Story

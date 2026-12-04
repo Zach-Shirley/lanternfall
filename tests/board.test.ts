@@ -31,6 +31,30 @@ describe("board", () => {
     expect(new Set(corners).size).toBe(18);
   });
 
+  it("builds the 30-tile island for 5-6 players", () => {
+    const b = buildGeometry("large");
+    expect(b.tiles).toHaveLength(30);
+    expect(b.vertices).toHaveLength(80);
+    expect(b.edges).toHaveLength(109);
+    // Centred on the origin.
+    expect(Math.abs(b.tiles.reduce((n, t) => n + t.x, 0))).toBeLessThan(1e-9);
+    expect(Math.abs(b.tiles.reduce((n, t) => n + t.y, 0))).toBeLessThan(1e-9);
+  });
+
+  it("deals the 5-6 player island: two deserts, 28 numbers, 11 harbors on separate corners", () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const b = generateBoard(new Rng(seed), "large");
+      const count = (t: string) => b.tiles.filter((x) => x.terrain === t).length;
+      expect([count("wood"), count("brick"), count("wool"), count("grain"), count("ore"), count("desert")]).toEqual([6, 5, 6, 6, 5, 2]);
+      expect(b.tiles.filter((t) => t.number !== null)).toHaveLength(28);
+      const red = b.tiles.filter((t) => t.number === 6 || t.number === 8);
+      for (const a of red) for (const c of red) if (a !== c) expect(tilesAreAdjacent(a, c)).toBe(false);
+      expect(b.harbors).toHaveLength(11);
+      const corners = b.harbors.flatMap((h) => [b.edges[h.edge].a, b.edges[h.edge].b]);
+      expect(new Set(corners).size).toBe(22);
+    }
+  });
+
   it("is deterministic per seed", () => {
     expect(generateBoard(new Rng(99))).toEqual(generateBoard(new Rng(99)));
   });

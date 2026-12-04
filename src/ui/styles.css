@@ -895,7 +895,7 @@ input {
 .modal-back {
   position: fixed;
   inset: 0;
-  background: rgba(246, 237, 214, 0.95);
+  background: rgba(18, 38, 56, 0.5);
   display: grid;
   place-items: center;
   z-index: 50;
@@ -1572,4 +1572,196 @@ input {
     top: auto;
     bottom: calc(140px + env(safe-area-inset-bottom));
   }
+}
+
+/* ---------------------------------------------------------- game log + stats */
+.log-more {
+  align-self: flex-start;
+  border: 1px solid var(--line2);
+  background: transparent;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.log-more:hover {
+  color: var(--text);
+}
+.log-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line2);
+  background: transparent;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.chip.active {
+  color: var(--text);
+  border-color: var(--crimson);
+  background: rgba(184, 53, 43, 0.1);
+}
+.full-log {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13px;
+  max-height: min(60vh, 560px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.full-log section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.full-log h3 {
+  margin: 0;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.stats {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dice-chart {
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: 6px;
+  height: 150px;
+  padding: 8px 8px 0;
+  border-radius: 12px;
+  background: rgba(92, 64, 34, 0.06);
+}
+.dc-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dc-plot {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+}
+.dc-bar {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 5px 5px 0 0;
+  background: #8a6238;
+  display: flex;
+  justify-content: center;
+  animation: barup 0.6s cubic-bezier(0.2, 1, 0.4, 1) backwards;
+  transform-origin: bottom;
+}
+.dc-bar.red {
+  background: #c0261c;
+}
+.dc-bar.seven {
+  background: #3a2a1a;
+}
+.dc-bar span {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fff;
+  padding-top: 2px;
+}
+@keyframes barup {
+  from {
+    transform: scaleY(0);
+  }
+}
+.dc-exp {
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  height: 0;
+  border-top: 2px dashed rgba(58, 42, 26, 0.55);
+}
+.dc-label {
+  text-align: center;
+  font-weight: 700;
+  font-size: 12px;
+  padding: 4px 0;
+}
+.stats-table-wrap {
+  overflow-x: auto;
+}
+.stats-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.stats-table th,
+.stats-table td {
+  padding: 6px 8px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.stats-table thead th {
+  font-weight: 700;
+}
+.stats-table tbody th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 650;
+  cursor: help;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dc-bar {
+    animation: none;
+  }
+}
+/* The hot-seat hand-over hides the table completely: no peeking at the last player's hand. */
+.modal-back.handoff {
+  background: radial-gradient(1200px 900px at 45% 40%, #4a90c2 0%, #2f6f9e 55%, #24587f 100%);
+}
+/* Stats table: the label column stays put while the players scroll sideways. */
+.stats-table tbody th,
+.stats-table thead th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #f6edd6;
+}
+.scroll-hint {
+  display: none;
+}
+@media (max-width: 640px) {
+  .scroll-hint {
+    display: block;
+  }
+}
+/* 5-6 players: tighter player cards so the log stays in view. */
+.players.compact {
+  gap: 5px;
+}
+.players.compact .player {
+  padding: 6px 10px;
+}
+.players.compact .player-stats {
+  margin-top: 1px;
+  font-size: 11px;
+  gap: 8px;
+}
+.players.compact .vp {
+  font-size: 18px;
+}
+.players.compact .badge {
+  margin-top: 3px;
+  padding: 1px 7px;
 }

@@ -16,7 +16,7 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, r
 const page = await ctx.newPage();
 const t0 = Date.now();
 await page.goto(url);
-await page.evaluate(([s, c]) => localStorage.setItem("lanternfall.local", JSON.stringify({ version: 2, state: s, config: { seats: c, pace: 0.7 } })), [state, seats] as const);
+await page.evaluate(([s, c]) => localStorage.setItem("lanternfall.local", JSON.stringify({ version: 3, state: s, config: { seats: c, pace: 0.7 } })), [state, seats] as const);
 await page.reload();
 await page.getByRole("button", { name: /Continue game/ }).click();
 await page.locator(".board").waitFor();

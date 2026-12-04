@@ -152,7 +152,7 @@ function Lobby({ net, onLeave }: { net: ReturnType<typeof useOnline>; onLeave: (
         <div className="setup-row">
           <span className="setup-label">Seats</span>
           <div className="seg">
-            {[2, 3, 4].map((n) => (
+            {[2, 3, 4, 5, 6].map((n) => (
               <button key={n} disabled={!host} className={snap.settings.seats === n ? "active" : ""} onClick={() => void net.settings({ seats: n })}>
                 {n}
               </button>

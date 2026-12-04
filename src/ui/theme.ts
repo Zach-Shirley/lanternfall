@@ -1,7 +1,7 @@
 import type { Resource, Terrain } from "../engine/types";
 
-export const PLAYER_COLORS = ["#d23b2e", "#2f6bd0", "#ee8a1a", "#3f9a3a"];
-export const PLAYER_COLOR_NAMES = ["Red", "Blue", "Orange", "Green"];
+export const PLAYER_COLORS = ["#d23b2e", "#2f6bd0", "#ee8a1a", "#3f9a3a", "#7a4a24", "#8a4fc4"];
+export const PLAYER_COLOR_NAMES = ["Red", "Blue", "Orange", "Green", "Brown", "Purple"];
 
 /** Card and cost-dot colour for each resource. */
 export const RESOURCE_COLOR: Record<Resource, string> = {

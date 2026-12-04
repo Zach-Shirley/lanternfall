@@ -62,7 +62,7 @@ const DEFAULT_TIMING: ServerTiming = {
   emptyRoomMs: 15 * 60_000
 };
 
-const MAX_SEATS = 4;
+const MAX_SEATS = 6;
 const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const BOT_NAMES = ["Wren", "Corvin", "Isolde", "Thane", "Maren", "Oriel", "Sable", "Fenwick"];
 const DEFAULT_PORT = 4311;
@@ -321,7 +321,7 @@ export function createLanternServer(httpServer: HttpServer = createHealthServer(
 
   function passHost(room: Room, from: number) {
     room.seats[from].isHost = false;
-    const order = [1, 2, 3].map((k) => (from + k) % MAX_SEATS);
+    const order = Array.from({ length: MAX_SEATS - 1 }, (_, k) => (from + k + 1) % MAX_SEATS);
     const next = order.find((s) => room.seats[s].kind === "human" && room.seats[s].connected) ?? order.find((s) => room.seats[s].kind === "human");
     if (next !== undefined) room.seats[next].isHost = true;
   }

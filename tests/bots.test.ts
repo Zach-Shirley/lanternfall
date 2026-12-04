@@ -23,6 +23,25 @@ describe("bots", () => {
     }
   });
 
+  it("finish 5- and 6-player games on the large island", () => {
+    for (let seed = 60; seed <= 65; seed++) {
+      const r = simulate(seed, seed % 2 ? ["normal", "normal", "easy", "normal", "normal"] : ["normal", "normal", "normal", "normal", "easy", "normal"]);
+      expect(r.errors).toEqual([]);
+      expect(r.winner).not.toBeNull();
+      expect(r.final.board.tiles).toHaveLength(30);
+    }
+  });
+
+  it("keep the end-of-game stats consistent", () => {
+    const r = simulate(3, ["normal", "normal", "normal", "normal"]);
+    const st = r.final.stats;
+    const rolls = st.rolls.reduce((a, b) => a + b, 0);
+    expect(rolls).toBeGreaterThan(20);
+    expect(st.rolls[0] + st.rolls[1]).toBe(0);
+    expect(st.stolen.reduce((a, b) => a + b, 0)).toBe(st.lostToSteals.reduce((a, b) => a + b, 0));
+    expect(st.produced.reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+  });
+
   it("games end in a reasonable number of turns", () => {
     const turns: number[] = [];
     for (let seed = 40; seed < 50; seed++) turns.push(simulate(seed, ["normal", "normal", "normal"]).turns);

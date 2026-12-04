@@ -10,6 +10,9 @@ export interface Tile {
   id: number;
   q: number;
   r: number;
+  /** Centre in hex units, with the island centred on the origin. */
+  x: number;
+  y: number;
   terrain: Terrain;
   /** Dice number, or null for the Desert. */
   number: number | null;
@@ -83,6 +86,28 @@ export interface Production {
   gains: Hand[];
 }
 
+/** Running totals for the end-of-game stats screen. */
+export interface GameStats {
+  /** How often each total 2-12 was rolled (index = total). */
+  rolls: number[];
+  /** Cards each player collected from dice rolls. */
+  produced: number[];
+  /** Cards each player would have collected but the robber blocked. */
+  blocked: number[];
+  /** Cards each player stole with the robber. */
+  stolen: number[];
+  /** Cards each player lost to steals. */
+  lostToSteals: number[];
+  /** Cards each player discarded on a 7. */
+  discarded: number[];
+  /** Trades each player completed with another player. */
+  playerTrades: number[];
+  /** Trades each player made with the bank or a harbor. */
+  bankTrades: number[];
+  /** Development cards each player bought. */
+  devBought: number[];
+}
+
 export interface GameState {
   version: 1;
   playerCount: number;
@@ -115,6 +140,7 @@ export interface GameState {
   seq: number;
   /** Player trade offers made this turn (bots use it to stop pestering). */
   offersThisTurn: number;
+  stats: GameStats;
 }
 
 export type Action =

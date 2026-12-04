@@ -89,6 +89,19 @@ describe("online server", () => {
     expect(va.players[1].hand.wood).toBe(boTotal);
   });
 
+  it("starts a 6-seat room on the large island, filling seats with bots", async () => {
+    const { client } = await setup();
+    const a = client();
+    const created = await a.call<RoomConnection>("room:create", { name: "Ada", settings: { seats: 6, level: "normal" } });
+    expect(created.ok).toBe(true);
+    expect((await a.call("room:start")).ok).toBe(true);
+    await until(() => a.latest()?.stage === "playing");
+    const view = a.latest()!.view!;
+    expect(view.playerCount).toBe(6);
+    expect(view.board.tiles).toHaveLength(30);
+    expect(a.latest()!.seats.filter((x) => x.kind === "bot")).toHaveLength(5);
+  });
+
   it("resumes a seat with its token and rejects a wrong one", async () => {
     const { client } = await setup();
     const a = client();
