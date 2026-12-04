@@ -1168,6 +1168,18 @@ input {
   .wordmark {
     font-size: 44px;
   }
+  .topbar {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .topbar .ghost-btn {
+    padding: 6px 8px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .net-pill {
+    display: none;
+  }
 }
 
 /* Decorations never swallow clicks meant for tiles, edges or corners. */
