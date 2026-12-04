@@ -6,7 +6,7 @@ import { seats, stage } from "./stage";
 
 const url = process.argv[2] ?? "http://127.0.0.1:4310/";
 const state = stage([250, 300, 350, 200, 400]);
-state.players[0].hand = { wood: 2, stone: 2, silk: 1, grain: 2, silver: 1 };
+state.players[0].hand = { wood: 2, brick: 2, wool: 1, grain: 2, ore: 1 };
 
 const dir = "tmp-video";
 rmSync(dir, { recursive: true, force: true });
@@ -16,7 +16,7 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, r
 const page = await ctx.newPage();
 const t0 = Date.now();
 await page.goto(url);
-await page.evaluate(([s, c]) => localStorage.setItem("lanternfall.local", JSON.stringify({ version: 1, state: s, config: { seats: c, pace: 0.7 } })), [state, seats] as const);
+await page.evaluate(([s, c]) => localStorage.setItem("lanternfall.local", JSON.stringify({ version: 2, state: s, config: { seats: c, pace: 0.7 } })), [state, seats] as const);
 await page.reload();
 await page.getByRole("button", { name: /Continue game/ }).click();
 await page.locator(".board").waitFor();
@@ -25,7 +25,7 @@ const trim = ((Date.now() - t0) / 1000).toFixed(2);
 await page.waitForTimeout(800);
 await page.getByRole("button", { name: /^Roll/ }).click({ force: true });
 await page.waitForTimeout(2200);
-await page.getByRole("button", { name: /Lantern/ }).first().click({ force: true });
+await page.getByRole("button", { name: /Settlement/ }).first().click({ force: true });
 await page.waitForTimeout(700);
 await page.locator(".vertex-target").first().click({ force: true });
 await page.waitForTimeout(1500);

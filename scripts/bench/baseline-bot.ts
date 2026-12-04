@@ -1,8 +1,8 @@
 import { pips } from "../../src/engine/board";
 import {
   canAfford,
-  legalBeaconSpots,
-  legalLanternSpots,
+  legalCitySpots,
+  legalSettlementSpots,
   legalRoadSpots,
   roadIsLegal,
   stealTargets,
@@ -13,9 +13,9 @@ import { COSTS, RESOURCES, emptyHand, handSize, type Action, type GameState, typ
 
 export type BotLevel = "easy" | "normal";
 
-type Goal = "beacon" | "lantern" | "road" | "omen";
+type Goal = "city" | "settlement" | "road" | "dev";
 
-const BASE_WEIGHT: Record<Resource, number> = { wood: 1, stone: 1, silk: 0.85, grain: 1.05, silver: 1.05 };
+const BASE_WEIGHT: Record<Resource, number> = { wood: 1, brick: 1, wool: 0.85, grain: 1.05, ore: 1.05 };
 
 /* ------------------------------------------------------------- evaluation */
 
@@ -26,8 +26,8 @@ export function production(s: GameState, p: number): Hand {
     if (!b || b.owner !== p) return;
     for (const t of s.board.vertices[v].tiles) {
       const tile = s.board.tiles[t];
-      if (tile.terrain === "ash" || t === s.fogTile) continue;
-      out[tile.terrain] += pips(tile.number) * (b.kind === "beacon" ? 2 : 1);
+      if (tile.terrain === "desert" || t === s.robberTile) continue;
+      out[tile.terrain] += pips(tile.number) * (b.kind === "city" ? 2 : 1);
     }
   });
   return out;
@@ -41,7 +41,7 @@ export function vertexValue(s: GameState, p: number, v: number): number {
   const seen = new Set<Resource>();
   for (const t of vert.tiles) {
     const tile = s.board.tiles[t];
-    if (tile.terrain === "ash") continue;
+    if (tile.terrain === "desert") continue;
     const pip = pips(tile.number);
     let w = BASE_WEIGHT[tile.terrain];
     if (have[tile.terrain] === 0) w += 0.45; // a resource we don't make yet
@@ -66,7 +66,7 @@ function missing(hand: Hand, cost: Hand): Hand {
   return out;
 }
 
-/** Shortest-path planner: the first Causeway towards the best open corner. */
+/** Shortest-path planner: the first Road towards the best open corner. */
 export function roadPlan(s: GameState, p: number): { edge: number; target: number; score: number } | null {
   const { vertices, edges } = s.board;
   const dist = new Map<number, number>();
@@ -109,31 +109,31 @@ export function roadPlan(s: GameState, p: number): { edge: number; target: numbe
   return best;
 }
 
-function bestLanternSpot(s: GameState, p: number, level: BotLevel): number | null {
-  const spots = legalLanternSpots(s, p);
+function bestSettlementSpot(s: GameState, p: number, level: BotLevel): number | null {
+  const spots = legalSettlementSpots(s, p);
   if (!spots.length) return null;
   const ranked = spots.map((v) => ({ v, score: vertexValue(s, p, v) })).sort((a, b) => b.score - a.score);
   if (level === "easy") return ranked[Math.floor(Math.random() * Math.min(3, ranked.length))].v;
   return ranked[0].v;
 }
 
-function bestBeaconSpot(s: GameState, p: number): number | null {
-  const spots = legalBeaconSpots(s, p);
+function bestCitySpot(s: GameState, p: number): number | null {
+  const spots = legalCitySpots(s, p);
   if (!spots.length) return null;
   const val = (v: number) =>
-    s.board.vertices[v].tiles.reduce((sum, t) => sum + (t === s.fogTile ? 0 : pips(s.board.tiles[t].number)), 0);
+    s.board.vertices[v].tiles.reduce((sum, t) => sum + (t === s.robberTile ? 0 : pips(s.board.tiles[t].number)), 0);
   return spots.sort((a, b) => val(b) - val(a))[0];
 }
 
 function chooseGoal(s: GameState, p: number): Goal {
   const pl = s.players[p];
   const options: { goal: Goal; value: number }[] = [];
-  if (pl.beaconsLeft > 0 && legalBeaconSpots(s, p).length) options.push({ goal: "beacon", value: 2.3 });
-  const canLantern = pl.lanternsLeft > 0 && legalLanternSpots(s, p).length > 0;
-  if (canLantern) options.push({ goal: "lantern", value: 2.4 });
-  if (!canLantern && pl.roadsLeft > 0 && pl.lanternsLeft > 0 && roadPlan(s, p)) options.push({ goal: "road", value: 1.3 });
-  if (s.deck.length) options.push({ goal: "omen", value: 0.9 });
-  if (!options.length) return "omen";
+  if (pl.citiesLeft > 0 && legalCitySpots(s, p).length) options.push({ goal: "city", value: 2.3 });
+  const canSettlement = pl.settlementsLeft > 0 && legalSettlementSpots(s, p).length > 0;
+  if (canSettlement) options.push({ goal: "settlement", value: 2.4 });
+  if (!canSettlement && pl.roadsLeft > 0 && pl.settlementsLeft > 0 && roadPlan(s, p)) options.push({ goal: "road", value: 1.3 });
+  if (s.deck.length) options.push({ goal: "dev", value: 0.9 });
+  if (!options.length) return "dev";
   let best = options[0];
   let bestScore = -1;
   for (const o of options) {
@@ -171,16 +171,16 @@ function leader(s: GameState, except: number): number {
 
 /* ------------------------------------------------------------- decisions */
 
-function fogMove(s: GameState, p: number): Action {
+function robberMove(s: GameState, p: number): Action {
   const lead = leader(s, p);
   let best = { tile: -1, score: -Infinity };
   for (const tile of s.board.tiles) {
-    if (tile.id === s.fogTile) continue;
+    if (tile.id === s.robberTile) continue;
     let score = 0;
     for (const v of tile.vertices) {
       const b = s.buildings[v];
       if (!b) continue;
-      const weight = b.kind === "beacon" ? 2 : 1;
+      const weight = b.kind === "city" ? 2 : 1;
       if (b.owner === p) score -= 8 * weight;
       else score += pips(tile.number) * weight * (b.owner === lead ? 1.6 : 1);
     }
@@ -194,7 +194,7 @@ function fogMove(s: GameState, p: number): Action {
       victoryPoints(s, b) * 2 + handSize(s.players[b].hand) > victoryPoints(s, a) * 2 + handSize(s.players[a].hand) ? b : a
     );
   }
-  return { type: "moveFog", player: p, tile: best.tile, victim };
+  return { type: "moveRobber", player: p, tile: best.tile, victim };
 }
 
 function discard(s: GameState, p: number): Action {
@@ -236,10 +236,10 @@ function respond(s: GameState, p: number, level: BotLevel): Action {
 }
 
 function setupMove(s: GameState, p: number, level: BotLevel): Action {
-  if (s.setup.step === "lantern") {
-    return { type: "build", player: p, kind: "lantern", at: bestLanternSpot(s, p, level)! };
+  if (s.setup.step === "settlement") {
+    return { type: "build", player: p, kind: "settlement", at: bestSettlementSpot(s, p, level)! };
   }
-  const from = s.setup.lastLantern!;
+  const from = s.setup.lastSettlement!;
   const roads = legalRoadSpots(s, p);
   let best = roads[0];
   let bestScore = -Infinity;
@@ -271,51 +271,51 @@ function mainMove(s: GameState, p: number, level: BotLevel): Action {
     return { type: "cancelTrade", player: p };
   }
 
-  // Omens.
-  if (!s.omenPlayedThisTurn) {
+  // DevCards.
+  if (!s.devPlayedThisTurn) {
     const goal = chooseGoal(s, p);
     const need = missing(hand, goalCost(goal));
-    if (pl.omens.includes("windfall") && handSize(need) > 0) {
+    if (pl.devCards.includes("yearOfPlenty") && handSize(need) > 0) {
       const picks: Resource[] = [];
       for (const r of RESOURCES) for (let i = 0; i < need[r] && picks.length < 2; i++) if (s.bank[r] > picks.filter((x) => x === r).length) picks.push(r);
       while (picks.length < 2) picks.push(RESOURCES.reduce((a, b) => (s.bank[b] > s.bank[a] ? b : a)));
-      return { type: "playOmen", player: p, omen: "windfall", resources: picks };
+      return { type: "playDev", player: p, dev: "yearOfPlenty", resources: picks };
     }
-    if (pl.omens.includes("tithe") && handSize(need) > 0) {
+    if (pl.devCards.includes("monopoly") && handSize(need) > 0) {
       const r = RESOURCES.reduce((a, b) => (need[b] > need[a] ? b : a));
-      return { type: "playOmen", player: p, omen: "tithe", resources: [r] };
+      return { type: "playDev", player: p, dev: "monopoly", resources: [r] };
     }
-    if (pl.omens.includes("crew") && pl.roadsLeft > 0 && roadPlan(s, p)) {
-      return { type: "playOmen", player: p, omen: "crew" };
+    if (pl.devCards.includes("roadBuilding") && pl.roadsLeft > 0 && roadPlan(s, p)) {
+      return { type: "playDev", player: p, dev: "roadBuilding" };
     }
-    if (pl.omens.includes("warden")) {
-      const onMe = s.board.tiles[s.fogTile].vertices.some((v) => s.buildings[v]?.owner === p);
-      const holder = s.nightWatch;
-      const chase = pl.wardensPlayed >= 2 && (holder === null || (holder !== p && s.players[holder].wardensPlayed <= pl.wardensPlayed));
-      if (onMe || chase) return { type: "playOmen", player: p, omen: "warden" };
+    if (pl.devCards.includes("knight")) {
+      const onMe = s.board.tiles[s.robberTile].vertices.some((v) => s.buildings[v]?.owner === p);
+      const holder = s.largestArmy;
+      const chase = pl.knightsPlayed >= 2 && (holder === null || (holder !== p && s.players[holder].knightsPlayed <= pl.knightsPlayed));
+      if (onMe || chase) return { type: "playDev", player: p, dev: "knight" };
     }
   }
 
   // Build.
-  if (pl.beaconsLeft > 0 && canAfford(hand, COSTS.beacon)) {
-    const v = bestBeaconSpot(s, p);
-    if (v !== null) return { type: "build", player: p, kind: "beacon", at: v };
+  if (pl.citiesLeft > 0 && canAfford(hand, COSTS.city)) {
+    const v = bestCitySpot(s, p);
+    if (v !== null) return { type: "build", player: p, kind: "city", at: v };
   }
-  if (pl.lanternsLeft > 0 && canAfford(hand, COSTS.lantern)) {
-    const v = bestLanternSpot(s, p, level);
-    if (v !== null) return { type: "build", player: p, kind: "lantern", at: v };
+  if (pl.settlementsLeft > 0 && canAfford(hand, COSTS.settlement)) {
+    const v = bestSettlementSpot(s, p, level);
+    if (v !== null) return { type: "build", player: p, kind: "settlement", at: v };
   }
   const goal = chooseGoal(s, p);
   if (pl.roadsLeft > 0 && canAfford(hand, COSTS.road)) {
-    const wantRoad = goal === "road" || (goal !== "lantern" && hand.wood >= 2 && hand.stone >= 2);
+    const wantRoad = goal === "road" || (goal !== "settlement" && hand.wood >= 2 && hand.brick >= 2);
     const contest = s.longestRoad !== p && Math.max(...s.roadLengths) >= 4 && s.roadLengths[p] >= Math.max(...s.roadLengths) - 1;
-    if (wantRoad || contest || (legalLanternSpots(s, p).length === 0 && pl.lanternsLeft > 0)) {
+    if (wantRoad || contest || (legalSettlementSpots(s, p).length === 0 && pl.settlementsLeft > 0)) {
       const plan = roadPlan(s, p);
       if (plan) return { type: "build", player: p, kind: "road", at: plan.edge };
     }
   }
-  if (s.deck.length && canAfford(hand, COSTS.omen) && (goal === "omen" || handSize(hand) >= 7)) {
-    return { type: "buyOmen", player: p };
+  if (s.deck.length && canAfford(hand, COSTS.dev) && (goal === "dev" || handSize(hand) >= 7)) {
+    return { type: "buyDev", player: p };
   }
 
   // Trade toward the goal.
@@ -337,7 +337,7 @@ function mainMove(s: GameState, p: number, level: BotLevel): Action {
       return { type: "offerTrade", player: p, give: offer, get: ask };
     }
   }
-  // Too many cards and nothing to do: dump into an Omen or a road to dodge the Fog.
+  // Too many cards and nothing to do: dump into an Dev or a road to dodge the robber.
   if (handSize(hand) > 7 && pl.roadsLeft > 0 && canAfford(hand, COSTS.road)) {
     const plan = roadPlan(s, p);
     if (plan) return { type: "build", player: p, kind: "road", at: plan.edge };
@@ -360,20 +360,20 @@ export function botAction(s: GameState, p: number, level: BotLevel = "normal"): 
     case "roll": {
       if (s.current !== p) return null;
       const pl = s.players[p];
-      if (!s.omenPlayedThisTurn && pl.omens.includes("warden")) {
-        const onMe = s.board.tiles[s.fogTile].vertices.some((v) => s.buildings[v]?.owner === p);
-        if (onMe) return { type: "playOmen", player: p, omen: "warden" };
+      if (!s.devPlayedThisTurn && pl.devCards.includes("knight")) {
+        const onMe = s.board.tiles[s.robberTile].vertices.some((v) => s.buildings[v]?.owner === p);
+        if (onMe) return { type: "playDev", player: p, dev: "knight" };
       }
       return { type: "roll", player: p };
     }
-    case "fog":
-      return s.current === p ? fogMove(s, p) : null;
-    case "crew": {
+    case "robber":
+      return s.current === p ? robberMove(s, p) : null;
+    case "roadBuilding": {
       if (s.current !== p) return null;
       const plan = roadPlan(s, p);
       if (plan) return { type: "build", player: p, kind: "road", at: plan.edge };
       const any = legalRoadSpots(s, p)[0];
-      return any !== undefined ? { type: "build", player: p, kind: "road", at: any } : { type: "endCrew", player: p };
+      return any !== undefined ? { type: "build", player: p, kind: "road", at: any } : { type: "endRoadBuilding", player: p };
     }
     case "main": {
       if (s.trade && s.trade.from !== p) {

@@ -1,6 +1,6 @@
-// Lanternfall offline worker. Paths are relative so it works at / or at /play/lanternfall/.
+// Hex Settlers offline worker. Paths are relative so it works at / or at /play/lanternfall/.
 // Network first for pages (so new deploys show up), cache first for hashed assets.
-const CACHE = "lanternfall-v1";
+const CACHE = "lanternfall-v2";
 const SCOPE = new URL("./", self.location).pathname;
 
 self.addEventListener("install", (event) => {

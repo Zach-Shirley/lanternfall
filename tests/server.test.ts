@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { io as connect, type Socket } from "socket.io-client";
 import { createLanternServer } from "../server/server";
-import { legalLanternSpots, legalRoadSpots } from "../src/engine/game";
+import { legalSettlementSpots, legalRoadSpots } from "../src/engine/game";
 import type { AckResult, ClientToServerEvents, RoomConnection, RoomSnapshot, ServerToClientEvents } from "../src/net/protocol";
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -61,8 +61,8 @@ describe("online server", () => {
     expect(view.rng).toBe(0);
 
     // Seat 1 can't act on seat 0's turn, even by lying about the player.
-    const spot = legalLanternSpots(view, 0)[0];
-    expect((await b.call("room:act", { type: "build", player: 0, kind: "lantern", at: spot })).ok).toBe(false);
+    const spot = legalSettlementSpots(view, 0)[0];
+    expect((await b.call("room:act", { type: "build", player: 0, kind: "settlement", at: spot })).ok).toBe(false);
 
     // Play the setup for both humans; the bot moves on its own.
     for (let i = 0; i < 40; i++) {
@@ -74,9 +74,9 @@ describe("online server", () => {
         continue;
       }
       const who = p === 0 ? a : b;
-      const at = s.setup.step === "lantern" ? legalLanternSpots(s, p)[0] : legalRoadSpots(s, p)[0];
+      const at = s.setup.step === "settlement" ? legalSettlementSpots(s, p)[0] : legalRoadSpots(s, p)[0];
       const rev = a.latest()!.revision;
-      const r = await who.call("room:act", { type: "build", player: p, kind: s.setup.step === "lantern" ? "lantern" : "road", at });
+      const r = await who.call("room:act", { type: "build", player: p, kind: s.setup.step === "settlement" ? "settlement" : "road", at });
       expect(r.ok).toBe(true);
       await until(() => a.latest()!.revision > rev || a.latest()!.view!.phase !== "setup");
     }
@@ -84,7 +84,7 @@ describe("online server", () => {
     const va = a.latest()!.view!;
     const vb = b.latest()!.view!;
     // Ada sees her own cards in full but only a count for Bo.
-    expect(va.players[1].hand.stone + va.players[1].hand.silk + va.players[1].hand.grain + va.players[1].hand.silver).toBe(0);
+    expect(va.players[1].hand.brick + va.players[1].hand.wool + va.players[1].hand.grain + va.players[1].hand.ore).toBe(0);
     const boTotal = Object.values(vb.players[1].hand).reduce((x, y) => x + y, 0);
     expect(va.players[1].hand.wood).toBe(boTotal);
   });

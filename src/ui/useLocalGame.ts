@@ -12,7 +12,7 @@ export interface LocalConfig {
 }
 
 interface Saved {
-  version: 1;
+  version: 2;
   state: GameState;
   config: LocalConfig;
 }
@@ -24,7 +24,7 @@ export function savedLocalGame(): Saved | null {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as Saved;
-    if (s.version !== 1 || !s.state?.board || s.state.phase === "over") return null;
+    if (s.version !== 2 || !s.state?.board || s.state.phase === "over") return null;
     return s;
   } catch {
     return null;
@@ -60,7 +60,7 @@ export function useLocalGame(initial: { config: LocalConfig; state?: GameState }
 
   useEffect(() => {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 1, state, config } satisfies Saved));
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 2, state, config } satisfies Saved));
     } catch {
       /* storage full or unavailable */
     }

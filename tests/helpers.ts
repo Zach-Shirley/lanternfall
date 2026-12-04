@@ -1,4 +1,4 @@
-import { legalLanternSpots, legalRoadSpots, mustApply, newGame } from "../src/engine/game";
+import { legalSettlementSpots, legalRoadSpots, mustApply, newGame } from "../src/engine/game";
 import type { GameState } from "../src/engine/types";
 
 export function fresh(players = 3, seed = 42): GameState {
@@ -10,7 +10,7 @@ export function afterSetup(players = 3, seed = 42): GameState {
   let s = fresh(players, seed);
   while (s.phase === "setup") {
     const p = s.setup.order[s.setup.pos];
-    if (s.setup.step === "lantern") s = mustApply(s, { type: "build", player: p, kind: "lantern", at: legalLanternSpots(s, p)[0] });
+    if (s.setup.step === "settlement") s = mustApply(s, { type: "build", player: p, kind: "settlement", at: legalSettlementSpots(s, p)[0] });
     else s = mustApply(s, { type: "build", player: p, kind: "road", at: legalRoadSpots(s, p)[0] });
   }
   return s;

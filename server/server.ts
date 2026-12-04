@@ -546,7 +546,7 @@ if (isDirectRun) {
   process.once("SIGINT", shutDown);
   server
     .listen()
-    .then((port) => process.stdout.write(`Lanternfall server listening on ${process.env.HOST || "127.0.0.1"}:${port}\n`))
+    .then((port) => process.stdout.write(`Hex Settlers server listening on ${process.env.HOST || "127.0.0.1"}:${port}\n`))
     .catch((error: unknown) => {
       process.stderr.write(`${String(error)}\n`);
       process.exitCode = 1;

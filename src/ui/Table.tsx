@@ -2,23 +2,23 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   canAfford,
   hiddenVictoryPoints,
-  legalBeaconSpots,
-  legalLanternSpots,
+  legalCitySpots,
+  legalSettlementSpots,
   legalRoadSpots,
   publicVictoryPoints,
   stealTargets,
   tradeRatio,
   victoryPoints
 } from "../engine/game";
-import { OMEN_NAME, OMEN_TEXT, RESOURCE_NAME } from "../engine/terms";
-import { COSTS, RESOURCES, emptyHand, handSize, type Action, type GameState, type Hand, type OmenKind, type Resource } from "../engine/types";
+import { DEV_NAME, DEV_TEXT, RESOURCE_NAME } from "../engine/terms";
+import { COSTS, RESOURCES, emptyHand, handSize, type Action, type GameState, type Hand, type DevKind, type Resource } from "../engine/types";
 import { Board, type Highlights } from "./Board";
 import type { SeatInfo } from "./model";
 import { Cost, Die, HandPicker, HandSummary, ResIcon } from "./parts";
 import { isMuted, setMuted, sfx } from "./sound";
 import { PLAYER_COLORS } from "./theme";
 
-type BuildMode = "road" | "lantern" | "beacon" | null;
+type BuildMode = "road" | "settlement" | "city" | null;
 export interface Selection {
   kind: "vertex" | "edge" | "tile";
   id: number;
@@ -38,7 +38,7 @@ function useCoarsePointer(): boolean {
   }, []);
   return !!coarse;
 }
-type Modal = null | "trade" | "windfall" | "tithe" | "rules";
+type Modal = null | "trade" | "yearOfPlenty" | "monopoly" | "rules";
 
 interface Props {
   state: GameState;
@@ -61,24 +61,24 @@ export function statusText(state: GameState, seats: SeatInfo[], me: number | nul
   const mine = cur === me;
   switch (state.phase) {
     case "over":
-      return state.winner === me ? "You lit the isles. Victory!" : `${name(state.winner!)} wins.`;
+      return state.winner === me ? "You win!" : `${name(state.winner!)} wins.`;
     case "setup": {
       const p = state.setup.order[state.setup.pos];
       const round = state.setup.pos < state.playerCount ? "first" : "second";
-      if (p === me) return state.setup.step === "lantern" ? `Place your ${round} Lantern on a glowing corner` : "Lay a Causeway from that Lantern";
-      return `${name(p)} is placing their ${round} Lantern…`;
+      if (p === me) return state.setup.step === "settlement" ? `Place your ${round} Settlement on a highlighted corner` : "Lay a Road from that Settlement";
+      return `${name(p)} is placing their ${round} Settlement…`;
     }
     case "roll":
-      return mine ? "Roll the dice, or send a Warden first" : `${name(cur)} is about to roll`;
+      return mine ? "Roll the dice, or send a Knight first" : `${name(cur)} is about to roll`;
     case "discard": {
-      if (me !== null && state.pendingDiscard[me] > 0) return `The Fog takes its toll: drop ${plural(state.pendingDiscard[me], "card")}`;
+      if (me !== null && state.pendingDiscard[me] > 0) return `Too many cards: discard ${plural(state.pendingDiscard[me], "card")}`;
       const waiting = state.pendingDiscard.map((n, i) => (n > 0 ? name(i) : null)).filter(Boolean);
       return `Waiting for ${waiting.join(", ")} to drop cards`;
     }
-    case "fog":
-      return mine ? "Move the Fog to a new tile" : `${name(cur)} is moving the Fog`;
-    case "crew":
-      return mine ? `Lay ${state.crewRoadsLeft} free Causeway${state.crewRoadsLeft === 1 ? "" : "s"}` : `${name(cur)}'s crew is building`;
+    case "robber":
+      return mine ? "Move the robber to a new tile" : `${name(cur)} is moving the robber`;
+    case "roadBuilding":
+      return mine ? `Lay ${state.freeRoadsLeft} free Road${state.freeRoadsLeft === 1 ? "" : "s"}` : `${name(cur)}'s roadBuilding is building`;
     case "main":
       if (state.trade && me !== null && state.trade.from !== me && state.trade.responses[me] === "pending") return `${name(state.trade.from)} offers a trade`;
       return mine ? "Build, trade, or end your turn" : `${name(cur)}'s turn`;
@@ -102,7 +102,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
     setVictimPick(null);
   }, [state.phase, state.current]);
   useEffect(() => {
-    if (state.phase !== "main" && (modal === "trade" || modal === "windfall" || modal === "tithe")) setModal(null);
+    if (state.phase !== "main" && (modal === "trade" || modal === "yearOfPlenty" || modal === "monopoly")) setModal(null);
   }, [state.phase, modal]);
 
   // Sounds keyed off state changes.
@@ -115,10 +115,10 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
       sfx.dice();
       setRolling(true);
       setTimeout(() => setRolling(false), 450);
-      if (state.dice[0] + state.dice[1] === 7) setTimeout(() => sfx.fog(), 300);
+      if (state.dice[0] + state.dice[1] === 7) setTimeout(() => sfx.robber(), 300);
       else if (me !== null && state.lastProduction && handSize(state.lastProduction.gains[me]) > 0) setTimeout(() => sfx.gain(), 350);
     }
-    const builtCount = (s: GameState) => s.buildings.filter(Boolean).length + s.buildings.filter((b) => b?.kind === "beacon").length;
+    const builtCount = (s: GameState) => s.buildings.filter(Boolean).length + s.buildings.filter((b) => b?.kind === "city").length;
     if (builtCount(state) > builtCount(p)) sfx.light();
     else if (state.roads.filter((r) => r !== null).length > p.roads.filter((r) => r !== null).length) sfx.build();
     if (p.current !== state.current && state.current === me && state.phase === "roll") sfx.turn();
@@ -129,15 +129,15 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
     if (me === null) return {};
     const s = state;
     if (s.phase === "setup" && s.setup.order[s.setup.pos] === me) {
-      return s.setup.step === "lantern" ? { vertices: legalLanternSpots(s, me) } : { edges: legalRoadSpots(s, me) };
+      return s.setup.step === "settlement" ? { vertices: legalSettlementSpots(s, me) } : { edges: legalRoadSpots(s, me) };
     }
     if (!myTurn) return {};
-    if (s.phase === "crew") return { edges: legalRoadSpots(s, me) };
-    if (s.phase === "fog") return { tiles: s.board.tiles.filter((t) => t.id !== s.fogTile).map((t) => t.id) };
+    if (s.phase === "roadBuilding") return { edges: legalRoadSpots(s, me) };
+    if (s.phase === "robber") return { tiles: s.board.tiles.filter((t) => t.id !== s.robberTile).map((t) => t.id) };
     if (s.phase === "main") {
       if (mode === "road") return { edges: legalRoadSpots(s, me) };
-      if (mode === "lantern") return { vertices: legalLanternSpots(s, me) };
-      if (mode === "beacon") return { vertices: legalBeaconSpots(s, me) };
+      if (mode === "settlement") return { vertices: legalSettlementSpots(s, me) };
+      if (mode === "city") return { vertices: legalCitySpots(s, me) };
     }
     return {};
   }, [state, me, myTurn, mode]);
@@ -146,12 +146,12 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
     if (!state.dice || state.phase === "setup") return [];
     const roll = state.dice[0] + state.dice[1];
     if (roll === 7) return [];
-    return state.board.tiles.filter((t) => t.number === roll && t.id !== state.fogTile).map((t) => t.id);
-  }, [state.dice, state.board, state.fogTile, state.phase]);
+    return state.board.tiles.filter((t) => t.number === roll && t.id !== state.robberTile).map((t) => t.id);
+  }, [state.dice, state.board, state.robberTile, state.phase]);
 
-  // On a phone the board can be scrolled out of view (Omen cards sit below it): bring it back when a spot must be picked.
+  // On a phone the board can be scrolled out of view (Dev cards sit below it): bring it back when a spot must be picked.
   const boardRef = useRef<HTMLElement | null>(null);
-  const placing = !!mode || (myTurn && (state.phase === "fog" || state.phase === "crew"));
+  const placing = !!mode || (myTurn && (state.phase === "robber" || state.phase === "roadBuilding"));
   useEffect(() => {
     if (!placing || !boardRef.current || !window.matchMedia("(max-width: 960px)").matches) return;
     const r = boardRef.current.getBoundingClientRect();
@@ -180,17 +180,17 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
   const pendingLabel = !pending
     ? ""
     : pending.kind === "tile"
-      ? "Move the Fog here?"
+      ? "Move the robber here?"
       : pending.kind === "edge"
-        ? "Lay a Causeway here?"
-        : state.phase === "setup" || mode === "lantern"
-          ? "Light a Lantern here?"
-          : "Raise a Beacon here?";
+        ? "Lay a Road here?"
+        : state.phase === "setup" || mode === "settlement"
+          ? "Build a settlement here?"
+          : "Raise a City here?";
 
   const doVertex = (v: number) => {
     if (me === null) return;
-    if (state.phase === "setup") dispatch({ type: "build", player: me, kind: "lantern", at: v });
-    else if (mode === "lantern" || mode === "beacon") {
+    if (state.phase === "setup") dispatch({ type: "build", player: me, kind: "settlement", at: v });
+    else if (mode === "settlement" || mode === "city") {
       dispatch({ type: "build", player: me, kind: mode, at: v });
       setMode(null);
     }
@@ -203,28 +203,28 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
   const doTile = (t: number) => {
     if (me === null) return;
     const targets = stealTargets(state, t, me);
-    if (targets.length <= 1) dispatch({ type: "moveFog", player: me, tile: t, victim: targets[0] ?? null });
+    if (targets.length <= 1) dispatch({ type: "moveRobber", player: me, tile: t, victim: targets[0] ?? null });
     else setVictimPick({ tile: t, targets });
   };
 
-  const canBuild = (kind: "road" | "lantern" | "beacon") => {
+  const canBuild = (kind: "road" | "settlement" | "city") => {
     if (!myTurn || state.phase !== "main" || !meP || me === null) return false;
     if (!canAfford(meP.hand, COSTS[kind])) return false;
     if (kind === "road") return meP.roadsLeft > 0 && legalRoadSpots(state, me).length > 0;
-    if (kind === "lantern") return meP.lanternsLeft > 0 && legalLanternSpots(state, me).length > 0;
-    return meP.beaconsLeft > 0 && legalBeaconSpots(state, me).length > 0;
+    if (kind === "settlement") return meP.settlementsLeft > 0 && legalSettlementSpots(state, me).length > 0;
+    return meP.citiesLeft > 0 && legalCitySpots(state, me).length > 0;
   };
 
-  const playable = (o: OmenKind) => {
-    if (!myTurn || state.omenPlayedThisTurn || o === "lamplighter") return false;
-    if (o === "warden") return state.phase === "roll" || state.phase === "main";
+  const playable = (o: DevKind) => {
+    if (!myTurn || state.devPlayedThisTurn || o === "victoryPoint") return false;
+    if (o === "knight") return state.phase === "roll" || state.phase === "main";
     return state.phase === "main";
   };
-  const playOmen = (o: OmenKind) => {
+  const playDev = (o: DevKind) => {
     if (me === null || !playable(o)) return;
-    if (o === "windfall") setModal("windfall");
-    else if (o === "tithe") setModal("tithe");
-    else if (o === "warden" || o === "crew") dispatch({ type: "playOmen", player: me, omen: o });
+    if (o === "yearOfPlenty") setModal("yearOfPlenty");
+    else if (o === "monopoly") setModal("monopoly");
+    else if (o === "knight" || o === "roadBuilding") dispatch({ type: "playDev", player: me, dev: o });
   };
 
   const roll = () => me !== null && dispatch({ type: "roll", player: me });
@@ -235,7 +235,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
   const diceKey = dice ? `${state.turn}-${dice[0]}-${dice[1]}` : "";
   const openedWith = useRef(diceKey);
   const newRoll = !!dice && state.phase !== "setup" && diceKey !== openedWith.current;
-  // Sparks and the pop belong to the moment of the roll; a Lantern built a second later gets no spark.
+  // Sparks and the pop belong to the mdevt of the roll; a Settlement built a second later gets no spark.
   const [fresh, setFresh] = useState(false);
   useEffect(() => {
     if (!newRoll) return;
@@ -255,7 +255,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
           ‹ Menu
         </button>
         <div className="wordmark small">
-          Lantern<span>fall</span>
+          Hex <span>Settlers</span>
         </div>
         <div className="topbar-right">
           {banner}
@@ -309,7 +309,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
           {showRollPop && dice && (
             <div key={diceKey} className={`roll-pop ${dice[0] + dice[1] === 7 ? "seven" : ""}`} aria-hidden>
               <span>{dice[0] + dice[1]}</span>
-              {dice[0] + dice[1] === 7 && <small>The Fog rolls in</small>}
+              {dice[0] + dice[1] === 7 && <small>Move the robber</small>}
             </div>
           )}
           {state.trade && <OfferPanel state={state} seats={seats} me={me} dispatch={dispatch} />}
@@ -318,7 +318,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
               <div className="fc-title">Steal from…</div>
               <div className="victim-row">
                 {victimPick.targets.map((p) => (
-                  <button key={p} className="victim-btn" style={{ ["--pc" as string]: PLAYER_COLORS[p] }} onClick={() => dispatch({ type: "moveFog", player: me, tile: victimPick.tile, victim: p })}>
+                  <button key={p} className="victim-btn" style={{ ["--pc" as string]: PLAYER_COLORS[p] }} onClick={() => dispatch({ type: "moveRobber", player: me, tile: victimPick.tile, victim: p })}>
                     <span className="seat-dot" />
                     {seats[p].name}
                     <span className="muted">{plural(cardCount(state, p), "card")}</span>
@@ -344,18 +344,18 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
                   </div>
                 ))}
               </div>
-              {(meP.omens.length > 0 || meP.newOmens.length > 0) && (
-                <div className="omen-cards">
-                  {meP.omens.map((o, i) => (
-                    <button key={`o${i}`} className={`omen-card ${playable(o) ? "playable" : ""} omen-${o}`} onClick={() => playOmen(o)} title={OMEN_TEXT[o]} disabled={!playable(o)}>
-                      <span className="omen-name">{OMEN_NAME[o]}</span>
-                      <span className="omen-text">{OMEN_TEXT[o]}</span>
+              {(meP.devCards.length > 0 || meP.newDevCards.length > 0) && (
+                <div className="dev-cards">
+                  {meP.devCards.map((o, i) => (
+                    <button key={`o${i}`} className={`dev-card ${playable(o) ? "playable" : ""} dev-${o}`} onClick={() => playDev(o)} title={DEV_TEXT[o]} disabled={!playable(o)}>
+                      <span className="dev-name">{DEV_NAME[o]}</span>
+                      <span className="dev-text">{DEV_TEXT[o]}</span>
                     </button>
                   ))}
-                  {meP.newOmens.map((o, i) => (
-                    <div key={`n${i}`} className={`omen-card new omen-${o}`} title={`${OMEN_TEXT[o]} (new: playable next turn)`}>
-                      <span className="omen-name">{OMEN_NAME[o]}</span>
-                      <span className="omen-text">{o === "lamplighter" ? OMEN_TEXT[o] : "New: playable next turn"}</span>
+                  {meP.newDevCards.map((o, i) => (
+                    <div key={`n${i}`} className={`dev-card new dev-${o}`} title={`${DEV_TEXT[o]} (new: playable next turn)`}>
+                      <span className="dev-name">{DEV_NAME[o]}</span>
+                      <span className="dev-text">{o === "victoryPoint" ? DEV_TEXT[o] : "New: playable next turn"}</span>
                     </div>
                   ))}
                 </div>
@@ -380,20 +380,20 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
                       {seat.kind === "bot" && <span className="tag">{seat.level === "easy" ? "Easy bot" : "Bot"}</span>}
                       {seat.kind === "remote" && seat.connected === false && <span className="tag warn">away</span>}
                     </span>
-                    <span className="vp" title={hidden ? `${hidden} hidden from Lamplighters` : "Glow"}>
+                    <span className="vp" title={hidden ? `${hidden} hidden in Victory Point cards` : "Victory points"}>
                       {vp}
-                      <small>Glow</small>
+                      <small>VP</small>
                     </span>
                   </div>
                   <div className="player-stats">
                     <span title="Resource cards">{plural(cardCount(state, p), "card")}</span>
-                    <span title="Omens held">{plural(pl.omens.length + pl.newOmens.length, "omen")}</span>
-                    <span title="Longest continuous Causeway">road {state.roadLengths[p]}</span>
-                    <span title="Wardens played">{plural(pl.wardensPlayed, "warden")}</span>
+                    <span title="Development cards held">{plural(pl.devCards.length + pl.newDevCards.length, "dev card")}</span>
+                    <span title="Longest continuous Road">road {state.roadLengths[p]}</span>
+                    <span title="Knights played">{plural(pl.knightsPlayed, "knight")}</span>
                   </div>
                   <div className="badges">
-                    {state.longestRoad === p && <span className="badge">Longest Causeway +2</span>}
-                    {state.nightWatch === p && <span className="badge">Night Watch +2</span>}
+                    {state.longestRoad === p && <span className="badge">Longest Road +2</span>}
+                    {state.largestArmy === p && <span className="badge">Largest Army +2</span>}
                     {hidden > 0 && <span className="badge dim">+{hidden} hidden</span>}
                   </div>
                 </div>
@@ -419,8 +419,8 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
               )}
             </div>
 
-            {myTurn && state.phase === "crew" && (
-              <button className="secondary-btn wide" onClick={() => me !== null && dispatch({ type: "endCrew", player: me })}>
+            {myTurn && state.phase === "roadBuilding" && (
+              <button className="secondary-btn wide" onClick={() => me !== null && dispatch({ type: "endRoadBuilding", player: me })}>
                 Stop building
               </button>
             )}
@@ -428,9 +428,9 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
             <div className="build-grid">
               {(
                 [
-                  ["road", "Causeway", COSTS.road],
-                  ["lantern", "Lantern", COSTS.lantern],
-                  ["beacon", "Beacon", COSTS.beacon]
+                  ["road", "Road", COSTS.road],
+                  ["settlement", "Settlement", COSTS.settlement],
+                  ["city", "City", COSTS.city]
                 ] as const
               ).map(([kind, label, cost]) => (
                 <button
@@ -445,11 +445,11 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
               ))}
               <button
                 className="build-btn"
-                disabled={!myTurn || state.phase !== "main" || !meP || !canAfford(meP.hand, COSTS.omen) || state.deck.length === 0}
-                onClick={() => me !== null && dispatch({ type: "buyOmen", player: me })}
+                disabled={!myTurn || state.phase !== "main" || !meP || !canAfford(meP.hand, COSTS.dev) || state.deck.length === 0}
+                onClick={() => me !== null && dispatch({ type: "buyDev", player: me })}
               >
-                <span className="build-label">Omen ({state.deck.length})</span>
-                <Cost cost={COSTS.omen} />
+                <span className="build-label">Dev card ({state.deck.length})</span>
+                <Cost cost={COSTS.dev} />
               </button>
             </div>
             <div className="turn-row">
@@ -460,7 +460,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
                 End turn
               </button>
             </div>
-            {mode && <div className="hint">Tap a glowing spot on the board. Tap the button again to cancel.</div>}
+            {mode && <div className="hint">Tap a highlighted spot on the board. Tap the button again to cancel.</div>}
           </div>
 
           <div className="log">
@@ -483,8 +483,8 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
 
       {mustDiscard && me !== null && <DiscardModal state={state} me={me} dispatch={dispatch} />}
       {modal === "trade" && me !== null && <TradeModal state={state} me={me} dispatch={dispatch} onClose={() => setModal(null)} />}
-      {(modal === "windfall" || modal === "tithe") && me !== null && (
-        <OmenModal kind={modal} state={state} me={me} dispatch={dispatch} onClose={() => setModal(null)} />
+      {(modal === "yearOfPlenty" || modal === "monopoly") && me !== null && (
+        <DevModal kind={modal} state={state} me={me} dispatch={dispatch} onClose={() => setModal(null)} />
       )}
       {modal === "rules" && <RulesModal onClose={() => setModal(null)} />}
       {state.phase === "over" && <GameOver state={state} seats={seats} me={me} onExit={onExit} onNewGame={onNewGame} />}
@@ -567,7 +567,7 @@ function DiscardModal({ state, me, dispatch }: { state: GameState; me: number; d
   const [pick, setPick] = useState<Hand>(emptyHand());
   const hand = state.players[me].hand;
   return (
-    <ModalShell title={`The Fog takes ${need}`}>
+    <ModalShell title={`The robber takes ${need}`}>
       <p className="muted">You hold more than 7 cards. Choose {need} to drop.</p>
       <HandPicker value={pick} onChange={(h) => handSize(h) <= need && setPick(h)} max={hand} />
       <button className="primary-btn wide" disabled={handSize(pick) !== need} onClick={() => dispatch({ type: "discard", player: me, cards: pick })}>
@@ -641,30 +641,30 @@ function TradeModal({ state, me, dispatch, onClose }: { state: GameState; me: nu
               </button>
             ))}
           </div>
-          <p className="muted">Ferries improve your rate: 3:1 for any resource, or 2:1 for one resource.</p>
+          <p className="muted">Harbors improve your rate: 3:1 for any resource, or 2:1 for one resource.</p>
         </>
       )}
     </ModalShell>
   );
 }
 
-function OmenModal({ kind, state, me, dispatch, onClose }: { kind: "windfall" | "tithe"; state: GameState; me: number; dispatch: (a: Action) => void; onClose: () => void }) {
+function DevModal({ kind, state, me, dispatch, onClose }: { kind: "yearOfPlenty" | "monopoly"; state: GameState; me: number; dispatch: (a: Action) => void; onClose: () => void }) {
   const [pick, setPick] = useState<Hand>(emptyHand());
-  const count = kind === "windfall" ? 2 : 1;
+  const count = kind === "yearOfPlenty" ? 2 : 1;
   const resources = RESOURCES.flatMap((r) => Array<Resource>(pick[r]).fill(r));
   return (
-    <ModalShell title={kind === "windfall" ? "Windfall: take 2" : "Tithe: name a resource"} onClose={onClose}>
-      <p className="muted">{OMEN_TEXT[kind]}</p>
-      <HandPicker value={pick} onChange={(h) => handSize(h) <= count && setPick(h)} max={kind === "windfall" ? state.bank : undefined} />
+    <ModalShell title={kind === "yearOfPlenty" ? "Year of Plenty: take 2" : "Monopoly: name a resource"} onClose={onClose}>
+      <p className="muted">{DEV_TEXT[kind]}</p>
+      <HandPicker value={pick} onChange={(h) => handSize(h) <= count && setPick(h)} max={kind === "yearOfPlenty" ? state.bank : undefined} />
       <button
         className="primary-btn wide"
         disabled={handSize(pick) !== count}
         onClick={() => {
-          dispatch({ type: "playOmen", player: me, omen: kind, resources });
+          dispatch({ type: "playDev", player: me, dev: kind, resources });
           onClose();
         }}
       >
-        Play {OMEN_NAME[kind]}
+        Play {DEV_NAME[kind]}
       </button>
     </ModalShell>
   );
@@ -678,7 +678,7 @@ function GameOver({ state, seats, me, onExit, onNewGame }: { state: GameState; s
       {Array.from({ length: 26 }, (_, i) => (
         <span
           key={i}
-          className="sky-lantern"
+          className="sky-settlement"
           style={{
             left: `${(i * 37) % 100}%`,
             animationDelay: `${(i * 0.53) % 6}s`,
@@ -691,7 +691,7 @@ function GameOver({ state, seats, me, onExit, onNewGame }: { state: GameState; s
     </div>
   );
   return (
-    <ModalShell title={w === me ? "The isles are yours" : `${seats[w].name} wins`} behind={sky}>
+    <ModalShell title={w === me ? "You win" : `${seats[w].name} wins`} behind={sky}>
       <div className="final">
         {ranking.map((p) => (
           <div key={p} className={`final-row ${p === w ? "winner" : ""}`} style={{ ["--pc" as string]: PLAYER_COLORS[p] }}>
@@ -700,9 +700,9 @@ function GameOver({ state, seats, me, onExit, onNewGame }: { state: GameState; s
               <b>{seats[p].name}</b>
               <small>
                 {[
-                  hiddenVictoryPoints(state, p) ? `${hiddenVictoryPoints(state, p)} from Lamplighters` : "",
-                  state.longestRoad === p ? "Longest Causeway" : "",
-                  state.nightWatch === p ? "Night Watch" : ""
+                  hiddenVictoryPoints(state, p) ? `${hiddenVictoryPoints(state, p)} from Victory Point cards` : "",
+                  state.longestRoad === p ? "Longest Road" : "",
+                  state.largestArmy === p ? "Largest Army" : ""
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -710,7 +710,7 @@ function GameOver({ state, seats, me, onExit, onNewGame }: { state: GameState; s
             </span>
             <span className="vp">
               {victoryPoints(state, p)}
-              <small>Glow</small>
+              <small>VP</small>
             </span>
           </div>
         ))}
@@ -734,41 +734,41 @@ export function RulesModal({ onClose }: { onClose: () => void }) {
     <ModalShell title="How to play" onClose={onClose} wide>
       <div className="rules">
         <p>
-          <b>Goal:</b> be first to <b>10 Glow</b> on your own turn. Lanterns are worth 1, Beacons 2, the Longest Causeway and the Night Watch 2 each, and
-          each Lamplighter Omen 1.
+          <b>Goal:</b> be first to <b>10 victory points</b> on your own turn. Settlements are worth 1, Cities 2, the Longest Road and the Largest Army 2 each, and
+          each Victory Point card 1.
         </p>
         <p>
-          <b>Setup:</b> each player places a Lantern and a Causeway, then again in reverse order. Your second Lantern pays one card from each tile it
+          <b>Setup:</b> each player places a Settlement and a Road, then again in reverse order. Your second Settlement pays one card from each tile it
           touches.
         </p>
         <p>
-          <b>Each turn:</b> roll two dice. Every tile showing that number pays its resource: 1 card per touching Lantern, 2 per Beacon. Then build, trade
+          <b>Each turn:</b> roll two dice. Every tile showing that number pays its resource: 1 card per touching Settlement, 2 per City. Then build, trade
           and end your turn.
         </p>
         <ul>
           <li>
-            <b>Causeway</b> (Driftwood + Kilnstone): extends your network along an edge.
+            <b>Road</b> (Wood + Brick): extends your network along an edge.
           </li>
           <li>
-            <b>Lantern</b> (Driftwood + Kilnstone + Mothsilk + Glowgrain): on a corner touching your Causeway, with no light on any neighbouring corner.
+            <b>Settlement</b> (Wood + Brick + Wool + Grain): on a corner touching your Road, with no building on any neighbouring corner.
           </li>
           <li>
-            <b>Beacon</b> (2 Glowgrain + 3 Starsilver): upgrades one of your Lanterns.
+            <b>City</b> (2 Grain + 3 Ore): upgrades one of your Settlements.
           </li>
           <li>
-            <b>Omen</b> (Mothsilk + Glowgrain + Starsilver): a random card. Play one per turn, not on the turn you drew it.
+            <b>Development card</b> (Wool + Grain + Ore): a random card. Play one per turn, not on the turn you drew it.
           </li>
         </ul>
         <p>
-          <b>A roll of 7</b> brings the Fog: anyone with more than 7 cards drops half, then the roller moves the Fog to a new tile. That tile stops
-          paying, and the roller steals a card from someone with a light on it. A <b>Warden</b> Omen moves the Fog too, even before you roll.
+          <b>A roll of 7</b> brings the robber: anyone with more than 7 cards drops half, then the roller moves the robber to a new tile. That tile stops
+          paying, and the roller steals a card from someone with a building on it. A <b>Knight</b> card moves the robber too, even before you roll.
         </p>
         <p>
-          <b>Trading:</b> offer any swap to the other players, or trade with the bank at 4:1. Ferries on the coast give 3:1, or 2:1 for one resource.
+          <b>Trading:</b> offer any swap to the other players, or trade with the bank at 4:1. Harbors on the coast give 3:1, or 2:1 for one resource.
         </p>
         <p>
-          <b>Bonuses:</b> the Longest Causeway goes to the first unbroken road of 5+; someone must beat it to take it, and an enemy Lantern can cut it.
-          The Night Watch goes to the first player with 3 Wardens played, and moves only to someone with more.
+          <b>Bonuses:</b> the Longest Road goes to the first unbroken road of 5+; someone must beat it to take it, and an enemy Settlement can cut it.
+          The Largest Army goes to the first player with 3 Knights played, and moves only to someone with more.
         </p>
       </div>
     </ModalShell>

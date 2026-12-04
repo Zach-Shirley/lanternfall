@@ -1,6 +1,6 @@
 import { generateBoard } from "./board";
 import { Rng } from "./rng";
-import { OMEN_NAME, RESOURCE_NAME } from "./terms";
+import { DEV_NAME, RESOURCE_NAME } from "./terms";
 import {
   COSTS,
   RESOURCES,
@@ -11,19 +11,19 @@ import {
   type ApplyResult,
   type GameState,
   type Hand,
-  type OmenKind,
+  type DevKind,
   type Player,
   type Resource
 } from "./types";
 
 export const BANK_PER_RESOURCE = 19;
 
-const DECK: OmenKind[] = [
-  ...Array<OmenKind>(14).fill("warden"),
-  ...Array<OmenKind>(5).fill("lamplighter"),
-  ...Array<OmenKind>(2).fill("crew"),
-  ...Array<OmenKind>(2).fill("windfall"),
-  ...Array<OmenKind>(2).fill("tithe")
+const DECK: DevKind[] = [
+  ...Array<DevKind>(14).fill("knight"),
+  ...Array<DevKind>(5).fill("victoryPoint"),
+  ...Array<DevKind>(2).fill("roadBuilding"),
+  ...Array<DevKind>(2).fill("yearOfPlenty"),
+  ...Array<DevKind>(2).fill("monopoly")
 ];
 
 export interface NewGameOptions {
@@ -32,7 +32,7 @@ export interface NewGameOptions {
 }
 
 export function newGame({ names, seed }: NewGameOptions): GameState {
-  if (names.length < 2 || names.length > 4) throw new Error("Lanternfall needs 2 to 4 players");
+  if (names.length < 2 || names.length > 4) throw new Error("Hex Settlers needs 2 to 4 players");
   const rng = new Rng(seed);
   const board = generateBoard(rng);
   const deck = rng.shuffle([...DECK]);
@@ -40,15 +40,15 @@ export function newGame({ names, seed }: NewGameOptions): GameState {
   const players: Player[] = names.map((name) => ({
     name,
     hand: emptyHand(),
-    omens: [],
-    newOmens: [],
-    wardensPlayed: 0,
+    devCards: [],
+    newDevCards: [],
+    knightsPlayed: 0,
     roadsLeft: 15,
-    lanternsLeft: 5,
-    beaconsLeft: 4
+    settlementsLeft: 5,
+    citiesLeft: 4
   }));
   const order = [...Array(n).keys(), ...[...Array(n).keys()].reverse()];
-  const ash = board.tiles.find((t) => t.terrain === "ash")!;
+  const desert = board.tiles.find((t) => t.terrain === "desert")!;
   const bank = emptyHand();
   for (const r of RESOURCES) bank[r] = BANK_PER_RESOURCE;
   return {
@@ -57,26 +57,26 @@ export function newGame({ names, seed }: NewGameOptions): GameState {
     board,
     buildings: board.vertices.map(() => null),
     roads: board.edges.map(() => null),
-    fogTile: ash.id,
+    robberTile: desert.id,
     bank,
     deck,
     players,
     current: 0,
     phase: "setup",
-    setup: { order, pos: 0, step: "lantern", lastLantern: null },
+    setup: { order, pos: 0, step: "settlement", lastSettlement: null },
     turn: 0,
     dice: null,
     pendingDiscard: players.map(() => 0),
-    fogReturn: "main",
-    crewRoadsLeft: 0,
-    omenPlayedThisTurn: false,
+    robberReturn: "main",
+    freeRoadsLeft: 0,
+    devPlayedThisTurn: false,
     longestRoad: null,
     roadLengths: players.map(() => 0),
-    nightWatch: null,
+    largestArmy: null,
     trade: null,
     winner: null,
     rng: rng.state,
-    log: [{ turn: 0, player: null, text: "The fog settles over the isles. Place your first Lantern." }],
+    log: [{ turn: 0, player: null, text: "Place your first settlement and road." }],
     lastProduction: null,
     seq: 0,
     offersThisTurn: 0
@@ -98,7 +98,7 @@ function hasOwnRoadAt(s: GameState, v: number, p: number): boolean {
   return s.board.vertices[v].edges.some((e) => s.roads[e] === p);
 }
 
-export function legalLanternSpots(s: GameState, p: number): number[] {
+export function legalSettlementSpots(s: GameState, p: number): number[] {
   const setup = s.phase === "setup";
   const out: number[] = [];
   for (const v of s.board.vertices) {
@@ -113,12 +113,12 @@ export function roadIsLegal(s: GameState, e: number, p: number): boolean {
   if (s.roads[e] !== null) return false;
   const edge = s.board.edges[e];
   if (s.phase === "setup") {
-    return s.setup.lastLantern === edge.a || s.setup.lastLantern === edge.b;
+    return s.setup.lastSettlement === edge.a || s.setup.lastSettlement === edge.b;
   }
   for (const v of [edge.a, edge.b]) {
     const b = s.buildings[v];
     if (b && b.owner === p) return true;
-    if (b && b.owner !== p) continue; // cannot extend through an opponent's light
+    if (b && b.owner !== p) continue; // cannot extend through an opponent's building
     if (hasOwnRoadAt(s, v, p)) return true;
   }
   return false;
@@ -128,10 +128,10 @@ export function legalRoadSpots(s: GameState, p: number): number[] {
   return s.board.edges.filter((e) => roadIsLegal(s, e.id, p)).map((e) => e.id);
 }
 
-export function legalBeaconSpots(s: GameState, p: number): number[] {
+export function legalCitySpots(s: GameState, p: number): number[] {
   const out: number[] = [];
   s.buildings.forEach((b, v) => {
-    if (b && b.owner === p && b.kind === "lantern") out.push(v);
+    if (b && b.owner === p && b.kind === "settlement") out.push(v);
   });
   return out;
 }
@@ -150,22 +150,22 @@ export function tradeRatio(s: GameState, p: number, r: Resource): number {
 
 export function publicVictoryPoints(s: GameState, p: number): number {
   let vp = 0;
-  for (const b of s.buildings) if (b && b.owner === p) vp += b.kind === "beacon" ? 2 : 1;
+  for (const b of s.buildings) if (b && b.owner === p) vp += b.kind === "city" ? 2 : 1;
   if (s.longestRoad === p) vp += 2;
-  if (s.nightWatch === p) vp += 2;
+  if (s.largestArmy === p) vp += 2;
   return vp;
 }
 
 export function hiddenVictoryPoints(s: GameState, p: number): number {
   const pl = s.players[p];
-  return [...pl.omens, ...pl.newOmens].filter((o) => o === "lamplighter").length;
+  return [...pl.devCards, ...pl.newDevCards].filter((o) => o === "victoryPoint").length;
 }
 
 export function victoryPoints(s: GameState, p: number): number {
   return publicVictoryPoints(s, p) + hiddenVictoryPoints(s, p);
 }
 
-/** Players (other than p) with a light touching the tile who hold at least one card. */
+/** Players (other than p) with a building touching the tile who hold at least one card. */
 export function stealTargets(s: GameState, tile: number, p: number): number[] {
   const set = new Set<number>();
   for (const v of s.board.tiles[tile].vertices) {
@@ -175,7 +175,7 @@ export function stealTargets(s: GameState, tile: number, p: number): number[] {
   return [...set].sort((a, b) => a - b);
 }
 
-/** Longest continuous causeway for a player; opponents' lights cut the path. */
+/** Longest continuous road for a player; opponents' buildings cut the path. */
 export function longestRoadLength(s: GameState, p: number): number {
   const { vertices, edges } = s.board;
   const used = new Set<number>();
@@ -249,20 +249,20 @@ function updateLongestRoad(s: GameState) {
   const leaders = s.roadLengths.map((len, p) => (len === max && len >= 5 ? p : -1)).filter((p) => p >= 0);
   const next = leaders.length === 1 ? leaders[0] : null;
   if (next !== holder) {
-    if (next !== null) log(s, next, `${s.players[next].name} claims the Longest Causeway (${max}).`);
-    else if (holder !== null) log(s, holder, `${s.players[holder].name} loses the Longest Causeway.`);
+    if (next !== null) log(s, next, `${s.players[next].name} claims the Longest Road (${max}).`);
+    else if (holder !== null) log(s, holder, `${s.players[holder].name} loses the Longest Road.`);
   }
   s.longestRoad = next;
 }
 
-function updateNightWatch(s: GameState, p: number) {
-  const count = s.players[p].wardensPlayed;
+function updateLargestArmy(s: GameState, p: number) {
+  const count = s.players[p].knightsPlayed;
   if (count < 3) return;
-  const holder = s.nightWatch;
+  const holder = s.largestArmy;
   if (holder === p) return;
-  if (holder === null || count > s.players[holder].wardensPlayed) {
-    s.nightWatch = p;
-    log(s, p, `${s.players[p].name} takes command of the Night Watch.`);
+  if (holder === null || count > s.players[holder].knightsPlayed) {
+    s.largestArmy = p;
+    log(s, p, `${s.players[p].name} takes command of the Largest Army.`);
   }
 }
 
@@ -272,17 +272,17 @@ function checkWin(s: GameState) {
     s.winner = s.current;
     s.phase = "over";
     s.trade = null;
-    log(s, s.current, `${s.players[s.current].name} lights the isles and wins with ${victoryPoints(s, s.current)} Glow!`);
+    log(s, s.current, `${s.players[s.current].name} wins with ${victoryPoints(s, s.current)} victory points!`);
   }
 }
 
 function produce(s: GameState, roll: number) {
   const owed: Hand[] = s.players.map(() => emptyHand());
   for (const tile of s.board.tiles) {
-    if (tile.number !== roll || tile.id === s.fogTile || tile.terrain === "ash") continue;
+    if (tile.number !== roll || tile.id === s.robberTile || tile.terrain === "desert") continue;
     for (const v of tile.vertices) {
       const b = s.buildings[v];
-      if (b) owed[b.owner][tile.terrain] += b.kind === "beacon" ? 2 : 1;
+      if (b) owed[b.owner][tile.terrain] += b.kind === "city" ? 2 : 1;
     }
   }
   const gains: Hand[] = s.players.map(() => emptyHand());
@@ -307,9 +307,9 @@ function produce(s: GameState, roll: number) {
   });
 }
 
-function startFog(s: GameState, returnTo: "roll" | "main") {
-  s.fogReturn = returnTo;
-  s.phase = "fog";
+function startRobber(s: GameState, returnTo: "roll" | "main") {
+  s.robberReturn = returnTo;
+  s.phase = "robber";
 }
 
 function validHand(h: unknown): h is Hand {
@@ -326,8 +326,8 @@ const PHASE_BLOCK: Record<GameState["phase"], string> = {
   setup: "Finish placing your setup pieces first",
   roll: "Roll the dice first",
   discard: "Waiting for cards to be dropped",
-  fog: "Move the Fog first",
-  crew: "Place your free Causeways first",
+  robber: "Move the robber first",
+  roadBuilding: "Place your free Roads first",
   main: "You've already rolled this turn",
   over: "The game is over"
 };
@@ -341,7 +341,7 @@ function giveSetupResources(s: GameState, p: number, v: number) {
   const gained: string[] = [];
   for (const t of s.board.vertices[v].tiles) {
     const tile = s.board.tiles[t];
-    if (tile.terrain === "ash") continue;
+    if (tile.terrain === "desert") continue;
     if (fromBank(s, p, tile.terrain, 1)) gained.push(RESOURCE_NAME[tile.terrain]);
   }
   if (gained.length) log(s, p, `${s.players[p].name} starts with ${gained.join(", ")}.`);
@@ -354,25 +354,25 @@ function applyBuild(s: GameState, a: Extract<Action, { type: "build" }>) {
 
   if (s.phase === "setup") {
     if (s.setup.order[s.setup.pos] !== p) fail("It's not your turn to place");
-    if (a.kind === "lantern") {
-      if (s.setup.step !== "lantern") fail("Place a Causeway next");
-      if (!legalLanternSpots(s, p).includes(a.at)) fail("A Lantern needs empty corners on every side");
-      s.buildings[a.at] = { owner: p, kind: "lantern" };
-      pl.lanternsLeft--;
-      s.setup.lastLantern = a.at;
+    if (a.kind === "settlement") {
+      if (s.setup.step !== "settlement") fail("Place a Road next");
+      if (!legalSettlementSpots(s, p).includes(a.at)) fail("A Settlement needs empty corners on every side");
+      s.buildings[a.at] = { owner: p, kind: "settlement" };
+      pl.settlementsLeft--;
+      s.setup.lastSettlement = a.at;
       s.setup.step = "road";
-      log(s, p, `${pl.name} lights a Lantern.`);
+      log(s, p, `${pl.name} builds a settlement.`);
       if (s.setup.pos >= s.playerCount) giveSetupResources(s, p, a.at);
       return;
     }
     if (a.kind === "road") {
-      if (s.setup.step !== "road") fail("Place a Lantern first");
-      if (!roadIsLegal(s, a.at, p)) fail("The Causeway must touch the Lantern you just placed");
+      if (s.setup.step !== "road") fail("Place a Settlement first");
+      if (!roadIsLegal(s, a.at, p)) fail("The Road must touch the Settlement you just placed");
       s.roads[a.at] = p;
       pl.roadsLeft--;
       s.setup.pos++;
-      s.setup.step = "lantern";
-      s.setup.lastLantern = null;
+      s.setup.step = "settlement";
+      s.setup.lastSettlement = null;
       updateLongestRoad(s);
       if (s.setup.pos >= s.setup.order.length) {
         s.phase = "roll";
@@ -384,20 +384,20 @@ function applyBuild(s: GameState, a: Extract<Action, { type: "build" }>) {
       }
       return;
     }
-    fail("Only Lanterns and Causeways during setup");
+    fail("Only Settlements and Roads during setup");
   }
 
-  if (a.kind === "road" && s.phase === "crew") {
+  if (a.kind === "road" && s.phase === "roadBuilding") {
     if (p !== s.current) fail("It's not your turn");
-    if (pl.roadsLeft <= 0) fail("No Causeways left");
-    if (!roadIsLegal(s, a.at, p)) fail("A Causeway must connect to your network");
+    if (pl.roadsLeft <= 0) fail("No Roads left");
+    if (!roadIsLegal(s, a.at, p)) fail("A Road must connect to your network");
     s.roads[a.at] = p;
     pl.roadsLeft--;
-    s.crewRoadsLeft--;
-    log(s, p, `${pl.name}'s crew lays a Causeway.`);
+    s.freeRoadsLeft--;
+    log(s, p, `${pl.name}'s roadBuilding lays a Road.`);
     updateLongestRoad(s);
-    if (s.crewRoadsLeft <= 0 || pl.roadsLeft <= 0 || legalRoadSpots(s, p).length === 0) {
-      s.crewRoadsLeft = 0;
+    if (s.freeRoadsLeft <= 0 || pl.roadsLeft <= 0 || legalRoadSpots(s, p).length === 0) {
+      s.freeRoadsLeft = 0;
       s.phase = "main";
     }
     return;
@@ -405,29 +405,29 @@ function applyBuild(s: GameState, a: Extract<Action, { type: "build" }>) {
 
   requireTurn(s, p, "main");
   if (a.kind === "road") {
-    if (pl.roadsLeft <= 0) fail("No Causeways left");
-    if (!roadIsLegal(s, a.at, p)) fail("A Causeway must connect to your network");
+    if (pl.roadsLeft <= 0) fail("No Roads left");
+    if (!roadIsLegal(s, a.at, p)) fail("A Road must connect to your network");
     pay(s, p, COSTS.road);
     s.roads[a.at] = p;
     pl.roadsLeft--;
-    log(s, p, `${pl.name} builds a Causeway.`);
+    log(s, p, `${pl.name} builds a Road.`);
     updateLongestRoad(s);
-  } else if (a.kind === "lantern") {
-    if (pl.lanternsLeft <= 0) fail("No Lanterns left");
-    if (!legalLanternSpots(s, p).includes(a.at)) fail("A Lantern needs your Causeway and empty corners on every side");
-    pay(s, p, COSTS.lantern);
-    s.buildings[a.at] = { owner: p, kind: "lantern" };
-    pl.lanternsLeft--;
-    log(s, p, `${pl.name} lights a Lantern.`);
+  } else if (a.kind === "settlement") {
+    if (pl.settlementsLeft <= 0) fail("No Settlements left");
+    if (!legalSettlementSpots(s, p).includes(a.at)) fail("A Settlement needs your Road and empty corners on every side");
+    pay(s, p, COSTS.settlement);
+    s.buildings[a.at] = { owner: p, kind: "settlement" };
+    pl.settlementsLeft--;
+    log(s, p, `${pl.name} builds a settlement.`);
     updateLongestRoad(s);
-  } else if (a.kind === "beacon") {
-    if (pl.beaconsLeft <= 0) fail("No Beacons left");
-    if (!legalBeaconSpots(s, p).includes(a.at)) fail("A Beacon replaces one of your Lanterns");
-    pay(s, p, COSTS.beacon);
-    s.buildings[a.at] = { owner: p, kind: "beacon" };
-    pl.beaconsLeft--;
-    pl.lanternsLeft++;
-    log(s, p, `${pl.name} raises a Beacon.`);
+  } else if (a.kind === "city") {
+    if (pl.citiesLeft <= 0) fail("No Cities left");
+    if (!legalCitySpots(s, p).includes(a.at)) fail("A City replaces one of your Settlements");
+    pay(s, p, COSTS.city);
+    s.buildings[a.at] = { owner: p, kind: "city" };
+    pl.citiesLeft--;
+    pl.settlementsLeft++;
+    log(s, p, `${pl.name} raises a City.`);
   } else {
     fail("Unknown building");
   }
@@ -459,9 +459,9 @@ function step(s: GameState, a: Action) {
           const n = handSize(x.hand);
           return n > 7 ? Math.floor(n / 2) : 0;
         });
-        log(s, p, "The Fog rolls in.");
+        log(s, p, "A 7! The robber moves.");
         if (s.pendingDiscard.some((n) => n > 0)) s.phase = "discard";
-        else startFog(s, "main");
+        else startRobber(s, "main");
       } else {
         produce(s, roll);
         s.phase = "main";
@@ -477,20 +477,20 @@ function step(s: GameState, a: Action) {
       if (handSize(a.cards) !== need) fail(`Discard exactly ${need}`);
       pay(s, p, a.cards);
       s.pendingDiscard[p] = 0;
-      log(s, p, `${pl.name} drops ${need} cards to the fog.`);
-      if (s.pendingDiscard.every((n) => n === 0)) startFog(s, "main");
+      log(s, p, `${pl.name} drops ${need} cards to the robber.`);
+      if (s.pendingDiscard.every((n) => n === 0)) startRobber(s, "main");
       break;
     }
 
-    case "moveFog": {
-      requireTurn(s, p, "fog");
+    case "moveRobber": {
+      requireTurn(s, p, "robber");
       if (!Number.isInteger(a.tile) || a.tile < 0 || a.tile >= s.board.tiles.length) fail("Unknown tile");
-      if (a.tile === s.fogTile) fail("The Fog must move to a new tile");
+      if (a.tile === s.robberTile) fail("The robber must move to a new tile");
       const targets = stealTargets(s, a.tile, p);
       if (targets.length > 0 && (a.victim === null || !targets.includes(a.victim))) fail("Choose a player to steal from");
       if (targets.length === 0 && a.victim !== null) fail("Nobody there to steal from");
-      s.fogTile = a.tile;
-      log(s, p, `${pl.name} moves the Fog.`);
+      s.robberTile = a.tile;
+      log(s, p, `${pl.name} moves the robber.`);
       if (a.victim !== null) {
         const victim = s.players[a.victim];
         const pool: Resource[] = [];
@@ -502,36 +502,36 @@ function step(s: GameState, a: Action) {
         pl.hand[r]++;
         log(s, p, `${pl.name} steals a card from ${victim.name}.`);
       }
-      s.phase = s.fogReturn;
+      s.phase = s.robberReturn;
       break;
     }
 
-    case "buyOmen": {
+    case "buyDev": {
       requireTurn(s, p, "main");
-      if (s.deck.length === 0) fail("No Omens left");
-      pay(s, p, COSTS.omen);
+      if (s.deck.length === 0) fail("No development cards left");
+      pay(s, p, COSTS.dev);
       const card = s.deck.pop()!;
-      pl.newOmens.push(card);
-      log(s, p, `${pl.name} draws an Omen.`);
+      pl.newDevCards.push(card);
+      log(s, p, `${pl.name} buys a development card.`);
       break;
     }
 
-    case "playOmen": {
+    case "playDev": {
       if (p !== s.current) fail("It's not your turn");
-      if (s.omenPlayedThisTurn) fail("Only one Omen per turn");
-      const allowed = a.omen === "warden" ? ["roll", "main"] : ["main"];
+      if (s.devPlayedThisTurn) fail("Only one development card per turn");
+      const allowed = a.dev === "knight" ? ["roll", "main"] : ["main"];
       if (!allowed.includes(s.phase)) fail("You can't play that now");
-      const idx = pl.omens.indexOf(a.omen);
-      if (idx < 0) fail("You don't hold that Omen (new Omens wait a turn)");
-      if (a.omen === "windfall") {
+      const idx = pl.devCards.indexOf(a.dev);
+      if (idx < 0) fail("You don't hold that card (new cards wait a turn)");
+      if (a.dev === "yearOfPlenty") {
         const res = a.resources ?? [];
         if (res.length !== 2 || !res.every(isResource)) fail("Choose 2 resources");
         const need = emptyHand();
         for (const r of res) need[r]++;
         if (!RESOURCES.every((r) => s.bank[r] >= need[r])) fail("The bank doesn't have those");
         for (const r of res) fromBank(s, p, r, 1);
-        log(s, p, `${pl.name} plays Windfall for ${res.map((r) => RESOURCE_NAME[r]).join(" and ")}.`);
-      } else if (a.omen === "tithe") {
+        log(s, p, `${pl.name} plays Year of Plenty for ${res.map((r) => RESOURCE_NAME[r]).join(" and ")}.`);
+      } else if (a.dev === "monopoly") {
         const r = a.resources?.[0];
         if (!isResource(r)) fail("Name a resource");
         let total = 0;
@@ -541,22 +541,22 @@ function step(s: GameState, a: Action) {
           pl.hand[r] += other.hand[r];
           other.hand[r] = 0;
         });
-        log(s, p, `${pl.name} plays Tithe and collects ${total} ${RESOURCE_NAME[r]}.`);
-      } else if (a.omen === "crew") {
-        if (pl.roadsLeft <= 0 || legalRoadSpots(s, p).length === 0) fail("Nowhere to build a Causeway");
-        s.crewRoadsLeft = Math.min(2, pl.roadsLeft);
-        s.phase = "crew";
-        log(s, p, `${pl.name} plays Causeway Crew.`);
-      } else if (a.omen === "warden") {
-        pl.wardensPlayed++;
-        log(s, p, `${pl.name} sends a Warden.`);
-        updateNightWatch(s, p);
-        startFog(s, s.phase === "roll" ? "roll" : "main");
+        log(s, p, `${pl.name} plays Monopoly and collects ${total} ${RESOURCE_NAME[r]}.`);
+      } else if (a.dev === "roadBuilding") {
+        if (pl.roadsLeft <= 0 || legalRoadSpots(s, p).length === 0) fail("Nowhere to build a Road");
+        s.freeRoadsLeft = Math.min(2, pl.roadsLeft);
+        s.phase = "roadBuilding";
+        log(s, p, `${pl.name} plays Road Building.`);
+      } else if (a.dev === "knight") {
+        pl.knightsPlayed++;
+        log(s, p, `${pl.name} sends a Knight.`);
+        updateLargestArmy(s, p);
+        startRobber(s, s.phase === "roll" ? "roll" : "main");
       } else {
-        fail("Unknown Omen");
+        fail("Unknown card");
       }
-      pl.omens.splice(idx, 1);
-      s.omenPlayedThisTurn = true;
+      pl.devCards.splice(idx, 1);
+      s.devPlayedThisTurn = true;
       break;
     }
 
@@ -625,20 +625,20 @@ function step(s: GameState, a: Action) {
       break;
     }
 
-    case "endCrew": {
-      requireTurn(s, p, "crew");
-      s.crewRoadsLeft = 0;
+    case "endRoadBuilding": {
+      requireTurn(s, p, "roadBuilding");
+      s.freeRoadsLeft = 0;
       s.phase = "main";
       break;
     }
 
     case "endTurn": {
       requireTurn(s, p, "main");
-      pl.omens.push(...pl.newOmens);
-      pl.newOmens = [];
+      pl.devCards.push(...pl.newDevCards);
+      pl.newDevCards = [];
       s.trade = null;
       s.dice = null;
-      s.omenPlayedThisTurn = false;
+      s.devPlayedThisTurn = false;
       s.offersThisTurn = 0;
       s.current = (s.current + 1) % s.playerCount;
       s.turn++;
@@ -677,4 +677,4 @@ export function mustApply(state: GameState, action: Action): GameState {
   return r.state;
 }
 
-export { OMEN_NAME };
+export { DEV_NAME };

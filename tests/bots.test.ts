@@ -37,12 +37,12 @@ describe("bot trade answers", () => {
     const s = afterSetup(3, 42);
     s.phase = "main";
     s.current = 0;
-    s.players[0].hand = { wood: 3, stone: 3, silk: 3, grain: 3, silver: 3 };
+    s.players[0].hand = { wood: 3, brick: 3, wool: 3, grain: 3, ore: 3 };
     const hands = [
-      { wood: 0, stone: 0, silk: 3, grain: 2, silver: 2 },
-      { wood: 3, stone: 0, silk: 3, grain: 3, silver: 0 },
-      { wood: 0, stone: 3, silk: 3, grain: 0, silver: 3 },
-      { wood: 1, stone: 1, silk: 4, grain: 1, silver: 0 }
+      { wood: 0, brick: 0, wool: 3, grain: 2, ore: 2 },
+      { wood: 3, brick: 0, wool: 3, grain: 3, ore: 0 },
+      { wood: 0, brick: 3, wool: 3, grain: 0, ore: 3 },
+      { wood: 1, brick: 1, wool: 4, grain: 1, ore: 0 }
     ];
     for (const hand of hands) {
       s.players[1].hand = { ...hand };
@@ -68,15 +68,15 @@ describe("bot trade answers", () => {
     expect(answer(s, offer)).toBe(false);
   });
 
-  it("wants better than an even swap from someone ahead on Glow", () => {
+  it("wants better than an even swap from someone ahead on points", () => {
     const { s, offer } = acceptedOffer();
-    s.nightWatch = 0; // +2 visible Glow for the proposer
+    s.largestArmy = 0; // +2 visible VP for the proposer
     expect(answer(s, offer)).toBe(false);
   });
 
-  it("can't see hidden Lamplighters when judging who is ahead", () => {
+  it("can't see hidden VictoryPoints when judging who is ahead", () => {
     const { s, offer } = acceptedOffer();
-    s.players[0].omens = ["lamplighter", "lamplighter"];
+    s.players[0].devCards = ["victoryPoint", "victoryPoint"];
     expect(answer(s, offer)).toBe(true);
   });
 });

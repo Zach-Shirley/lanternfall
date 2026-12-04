@@ -26,18 +26,18 @@ export function cornerOffset(i: number): { x: number; y: number } {
 
 const TERRAIN_BAG: Terrain[] = [
   ...Array<Terrain>(4).fill("wood"),
-  ...Array<Terrain>(3).fill("stone"),
-  ...Array<Terrain>(4).fill("silk"),
+  ...Array<Terrain>(3).fill("brick"),
+  ...Array<Terrain>(4).fill("wool"),
   ...Array<Terrain>(4).fill("grain"),
-  ...Array<Terrain>(3).fill("silver"),
-  "ash"
+  ...Array<Terrain>(3).fill("ore"),
+  "desert"
 ];
 
 const NUMBER_BAG = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
 
-const HARBOR_BAG: HarborKind[] = ["any", "any", "any", "any", "wood", "stone", "silk", "grain", "silver"];
+const HARBOR_BAG: HarborKind[] = ["any", "any", "any", "any", "wood", "brick", "wool", "grain", "ore"];
 
-/** Coastal-edge indices (sorted by angle) that carry ferries: gaps of 3,4,3 keep ferries from sharing a corner. */
+/** Coastal-edge indices (sorted by angle) that carry harbors: gaps of 3,4,3 keep harbors from sharing a corner. */
 const HARBOR_SLOTS = [0, 3, 7, 10, 13, 17, 20, 23, 27];
 
 /** Builds the vertex/edge graph for the fixed 19-tile island. Terrain and numbers are filled in by generateBoard. */
@@ -62,7 +62,7 @@ export function buildGeometry(): Board {
       vertices[v].tiles.push(id);
       vs.push(v);
     }
-    return { id, q, r, terrain: "ash", number: null, vertices: vs };
+    return { id, q, r, terrain: "desert", number: null, vertices: vs };
   });
 
   const edges: Edge[] = [];
@@ -112,7 +112,7 @@ export function generateBoard(rng: Rng): Board {
   const terrains = rng.shuffle([...TERRAIN_BAG]);
   board.tiles.forEach((t, i) => (t.terrain = terrains[i]));
 
-  const land = board.tiles.filter((t) => t.terrain !== "ash");
+  const land = board.tiles.filter((t) => t.terrain !== "desert");
   // Shuffle numbers until no two red numbers (6 and 8) touch.
   for (let attempt = 0; attempt < 500; attempt++) {
     const numbers = rng.shuffle([...NUMBER_BAG]);

@@ -84,7 +84,7 @@ export const sfx = {
     tone(880, 0.18, 0.05);
     tone(1320, 0.22, 0.04, 0.06);
   },
-  fog() {
+  robber() {
     noise(0.9, 260, 0.25);
     tone(110, 0.9, 0.08, 0, "sawtooth");
   },

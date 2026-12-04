@@ -95,16 +95,11 @@ function Menu({
 
   return (
     <div className="menu">
-      <div className="menu-glow" aria-hidden>
-        {PLAYER_COLORS.map((c, i) => (
-          <span key={i} className="float-lantern" style={{ ["--pc" as string]: c, ["--i" as string]: i }} />
-        ))}
-      </div>
       <div className="menu-card">
         <div className="wordmark">
-          Lantern<span>fall</span>
+          Hex <span>Settlers</span>
         </div>
-        <p className="tagline">Light the isles before the fog does. Settle, trade and build across a dark archipelago. First to 10 Glow wins.</p>
+        <p className="tagline">Settle, trade and build across the island. First to 10 victory points wins.</p>
 
         {saved && (
           <button className="primary-btn wide" onClick={() => onResume(saved.config, saved.state)}>
@@ -172,7 +167,7 @@ function Menu({
             How to play
           </button>
         </div>
-        <p className="fine">Lanternfall is an original game in the settle-and-trade genre. Several humans can share one screen: hands stay hidden between turns.</p>
+        <p className="fine">Hex Settlers is an original game in the settle-and-trade genre. Several humans can share one screen: hands stay hidden between turns.</p>
       </div>
       {rules && <RulesModal onClose={() => setRules(false)} />}
     </div>

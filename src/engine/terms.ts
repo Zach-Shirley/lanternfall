@@ -1,36 +1,36 @@
-import type { HarborKind, OmenKind, Resource, Terrain } from "./types";
+import type { HarborKind, DevKind, Resource, Terrain } from "./types";
 
 export const RESOURCE_NAME: Record<Resource, string> = {
-  wood: "Driftwood",
-  stone: "Kilnstone",
-  silk: "Mothsilk",
-  grain: "Glowgrain",
-  silver: "Starsilver"
+  wood: "Wood",
+  brick: "Brick",
+  wool: "Wool",
+  grain: "Grain",
+  ore: "Ore"
 };
 
 export const TERRAIN_NAME: Record<Terrain, string> = {
-  wood: "Driftwood Shore",
-  stone: "Kiln Cliffs",
-  silk: "Moth Meadows",
-  grain: "Glowgrain Terraces",
-  silver: "Starsilver Peaks",
-  ash: "Ashflat"
+  wood: "Forest",
+  brick: "Hills",
+  wool: "Pasture",
+  grain: "Fields",
+  ore: "Mountains",
+  desert: "Desert"
 };
 
-export const OMEN_NAME: Record<OmenKind, string> = {
-  warden: "Warden",
-  lamplighter: "Lamplighter",
-  crew: "Causeway Crew",
-  windfall: "Windfall",
-  tithe: "Tithe"
+export const DEV_NAME: Record<DevKind, string> = {
+  knight: "Knight",
+  victoryPoint: "Victory Point",
+  roadBuilding: "Road Building",
+  yearOfPlenty: "Year of Plenty",
+  monopoly: "Monopoly"
 };
 
-export const OMEN_TEXT: Record<OmenKind, string> = {
-  warden: "Move the Fog and steal one card. Three Wardens can claim the Night Watch.",
-  lamplighter: "Worth 1 Glow. Kept hidden until the game ends.",
-  crew: "Build 2 Causeways for free.",
-  windfall: "Take any 2 resources from the bank.",
-  tithe: "Name a resource. Every other player gives you all of theirs."
+export const DEV_TEXT: Record<DevKind, string> = {
+  knight: "Move the robber and steal one card. Three Knights can claim the Largest Army.",
+  victoryPoint: "Worth 1 victory point. Kept hidden until the game ends.",
+  roadBuilding: "Build 2 Roads for free.",
+  yearOfPlenty: "Take any 2 resources from the bank.",
+  monopoly: "Name a resource. Every other player gives you all of theirs."
 };
 
 export function harborLabel(kind: HarborKind): string {

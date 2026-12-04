@@ -15,15 +15,15 @@ describe("board", () => {
     for (let seed = 1; seed <= 50; seed++) {
       const b = generateBoard(new Rng(seed));
       const count = (t: string) => b.tiles.filter((x) => x.terrain === t).length;
-      expect([count("wood"), count("stone"), count("silk"), count("grain"), count("silver"), count("ash")]).toEqual([4, 3, 4, 4, 3, 1]);
-      expect(b.tiles.find((t) => t.terrain === "ash")!.number).toBeNull();
+      expect([count("wood"), count("brick"), count("wool"), count("grain"), count("ore"), count("desert")]).toEqual([4, 3, 4, 4, 3, 1]);
+      expect(b.tiles.find((t) => t.terrain === "desert")!.number).toBeNull();
       const red = b.tiles.filter((t) => t.number === 6 || t.number === 8);
       expect(red).toHaveLength(4);
       for (const a of red) for (const c of red) if (a !== c) expect(tilesAreAdjacent(a, c)).toBe(false);
     }
   });
 
-  it("places 9 ferries that never share a corner", () => {
+  it("places 9 harbors that never share a corner", () => {
     const b = generateBoard(new Rng(7));
     expect(b.harbors).toHaveLength(9);
     expect(b.harbors.filter((h) => h.kind === "any")).toHaveLength(4);

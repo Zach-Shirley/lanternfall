@@ -73,7 +73,7 @@ export function OnlineScreen({ onExit }: { onExit: () => void }) {
     <div className="menu">
       <div className="menu-card online-card">
         <div className="wordmark">
-          Lantern<span>fall</span>
+          Hex <span>Settlers</span>
         </div>
         {snap ? (
           <Lobby net={net} onLeave={leave} />
@@ -146,7 +146,7 @@ function Lobby({ net, onLeave }: { net: ReturnType<typeof useOnline>; onLeave: (
   const host = snap.seats[snap.you]?.isHost;
   return (
     <>
-      <p className="tagline">Share this code. Friends open Lanternfall, choose Play online and enter it.</p>
+      <p className="tagline">Share this code. Friends open Hex Settlers, choose Play online and enter it.</p>
       <div className="code">{snap.code}</div>
       <div className="setup">
         <div className="setup-row">

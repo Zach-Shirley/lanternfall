@@ -9,7 +9,7 @@ const browser = await chromium.launch();
 const shoot = async (name: string, width: number, height: number, game: boolean) => {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
   await page.goto(url);
-  await page.evaluate(([s, c]) => localStorage.setItem("lanternfall.local", JSON.stringify({ version: 1, state: s, config: { seats: c, pace: 1 } })), [state, seats] as const);
+  await page.evaluate(([s, c]) => localStorage.setItem("lanternfall.local", JSON.stringify({ version: 2, state: s, config: { seats: c, pace: 1 } })), [state, seats] as const);
   await page.reload();
   if (game) {
     await page.getByRole("button", { name: /Continue game/ }).click();
