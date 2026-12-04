@@ -5,3 +5,5 @@ dist
 *.log
 e2e-output
 .vercel
+Hex Settlers.md
+.claude
