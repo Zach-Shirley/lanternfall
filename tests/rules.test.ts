@@ -1,0 +1,482 @@
+import { describe, expect, it } from "vitest";
+import {
+  apply,
+  legalLanternSpots,
+  legalRoadSpots,
+  longestRoadLength,
+  mustApply,
+  stealTargets,
+  tradeRatio,
+  victoryPoints
+} from "../src/engine/game";
+import { Rng } from "../src/engine/rng";
+import { COSTS, emptyHand, handOf, handSize, type GameState, type Resource } from "../src/engine/types";
+import { afterSetup, blankMain, edgePath, fresh } from "./helpers";
+
+/** Force the next roll to a total by searching for an RNG state that produces it. */
+function rigRoll(s: GameState, total: number) {
+  for (let seed = 1; seed < 100000; seed++) {
+    const r = new Rng(seed);
+    if (r.int(6) + 1 + (r.int(6) + 1) === total) {
+      s.rng = seed;
+      return;
+    }
+  }
+  throw new Error("no seed");
+}
+
+function landTile(s: GameState, n?: number) {
+  return s.board.tiles.find((t) => t.terrain !== "ash" && (n === undefined || t.number === n) && t.id !== s.fogTile)!;
+}
+
+describe("setup", () => {
+  it("snakes placement order and pays the second Lantern's neighbours", () => {
+    let s = fresh(3);
+    expect(s.setup.order).toEqual([0, 1, 2, 2, 1, 0]);
+    const placed: number[] = [];
+    while (s.phase === "setup") {
+      const p = s.setup.order[s.setup.pos];
+      expect(s.current).toBe(p);
+      if (s.setup.step === "lantern") {
+        const at = legalLanternSpots(s, p)[0];
+        placed.push(at);
+        s = mustApply(s, { type: "build", player: p, kind: "lantern", at });
+      } else {
+        s = mustApply(s, { type: "build", player: p, kind: "road", at: legalRoadSpots(s, p)[0] });
+      }
+    }
+    expect(s.phase).toBe("roll");
+    expect(s.current).toBe(0);
+    // Player 2's second Lantern was the 4th placed; first-round Lanterns pay nothing.
+    const second = placed[3];
+    const expected = s.board.vertices[second].tiles.filter((t) => s.board.tiles[t].terrain !== "ash").length;
+    expect(handSize(s.players[2].hand)).toBe(expected);
+  });
+
+  it("rejects out-of-turn and wrong-step placements", () => {
+    const s = fresh(3);
+    expect(apply(s, { type: "build", player: 1, kind: "lantern", at: 0 }).ok).toBe(false);
+    expect(apply(s, { type: "build", player: 0, kind: "road", at: 0 }).ok).toBe(false);
+    const s2 = mustApply(s, { type: "build", player: 0, kind: "lantern", at: 0 });
+    const far = s2.board.edges.find((e) => e.a !== 0 && e.b !== 0)!;
+    expect(apply(s2, { type: "build", player: 0, kind: "road", at: far.id }).ok).toBe(false);
+  });
+});
+
+describe("production", () => {
+  it("pays 1 per Lantern and 2 per Beacon on the rolled number", () => {
+    const s = blankMain(3);
+    s.phase = "roll";
+    const tile = landTile(s, 6);
+    const [v1, , v3] = tile.vertices;
+    s.buildings[v1] = { owner: 0, kind: "lantern" };
+    s.buildings[v3] = { owner: 1, kind: "beacon" };
+    rigRoll(s, 6);
+    const r = mustApply(s, { type: "roll", player: 0 });
+    expect(r.phase).toBe("main");
+    expect(r.players[0].hand[tile.terrain as Resource]).toBeGreaterThanOrEqual(1);
+    expect(r.players[1].hand[tile.terrain as Resource]).toBeGreaterThanOrEqual(2);
+    expect(r.lastProduction?.roll).toBe(6);
+  });
+
+  it("the Fog blocks its tile", () => {
+    const s = blankMain(3);
+    s.phase = "roll";
+    const tile = landTile(s, 8);
+    // Use only a tile whose other 8-tile won't also pay this corner.
+    const v = tile.vertices.find((x) => s.board.vertices[x].tiles.every((t) => t === tile.id || s.board.tiles[t].number !== 8))!;
+    s.buildings[v] = { owner: 0, kind: "lantern" };
+    s.fogTile = tile.id;
+    rigRoll(s, 8);
+    const r = mustApply(s, { type: "roll", player: 0 });
+    expect(handSize(r.players[0].hand)).toBe(0);
+  });
+
+  it("when the bank can't cover two claimants, nobody gets that resource", () => {
+    const s = blankMain(3);
+    s.phase = "roll";
+    // A tile whose number and terrain no other tile shares, so only it pays this resource.
+    const tile = s.board.tiles.find(
+      (t) => t.terrain !== "ash" && t.id !== s.fogTile && !s.board.tiles.some((o) => o.id !== t.id && o.number === t.number && o.terrain === t.terrain)
+    )!;
+    const res = tile.terrain as Resource;
+    s.buildings[tile.vertices[0]] = { owner: 0, kind: "beacon" };
+    s.buildings[tile.vertices[3]] = { owner: 1, kind: "beacon" };
+    s.bank[res] = 3;
+    rigRoll(s, tile.number!);
+    if (tile.number === 7) throw new Error("impossible");
+    const r = mustApply(s, { type: "roll", player: 0 });
+    expect(r.players[0].hand[res]).toBe(0);
+    expect(r.players[1].hand[res]).toBe(0);
+    expect(r.bank[res]).toBe(3);
+  });
+
+  it("a single claimant takes what's left in the bank", () => {
+    const s = blankMain(3);
+    s.phase = "roll";
+    const tile = landTile(s, 9);
+    const res = tile.terrain as Resource;
+    s.buildings[tile.vertices[0]] = { owner: 2, kind: "beacon" };
+    s.bank[res] = 1;
+    rigRoll(s, 9);
+    const r = mustApply(s, { type: "roll", player: 0 });
+    expect(r.players[2].hand[res]).toBe(1);
+    expect(r.bank[res]).toBe(0);
+  });
+});
+
+describe("building", () => {
+  it("charges the right costs and enforces the distance rule", () => {
+    const s = blankMain(3);
+    const v = 10;
+    s.buildings[v] = { owner: 0, kind: "lantern" };
+    const neighbor = s.board.vertices[v].neighbors[0];
+    s.players[0].hand = handOf({ wood: 5, stone: 5, silk: 5, grain: 5, silver: 5 });
+    // A road from the lantern towards its neighbour.
+    const e = s.board.vertices[v].edges.find((x) => [s.board.edges[x].a, s.board.edges[x].b].includes(neighbor))!;
+    const s2 = mustApply(s, { type: "build", player: 0, kind: "road", at: e });
+    expect(s2.players[0].hand.wood).toBe(4);
+    expect(s2.players[0].hand.stone).toBe(4);
+    expect(s2.players[0].roadsLeft).toBe(14);
+    // Neighbour corner is too close to the existing Lantern.
+    expect(apply(s2, { type: "build", player: 0, kind: "lantern", at: neighbor }).ok).toBe(false);
+  });
+
+  it("needs a connected Causeway for a Lantern after setup", () => {
+    const s = blankMain(3);
+    s.players[0].hand = handOf({ wood: 1, stone: 1, silk: 1, grain: 1 });
+    expect(apply(s, { type: "build", player: 0, kind: "lantern", at: 20 }).ok).toBe(false);
+    const { edges, vertices } = edgePath(s, 20, 2);
+    s.buildings[vertices[2]] = { owner: 0, kind: "lantern" };
+    s.roads[edges[0]] = 0;
+    s.roads[edges[1]] = 0;
+    const r = mustApply(s, { type: "build", player: 0, kind: "lantern", at: 20 });
+    expect(r.buildings[20]).toEqual({ owner: 0, kind: "lantern" });
+    expect(handSize(r.players[0].hand)).toBe(0);
+    expect(victoryPoints(r, 0)).toBe(2);
+  });
+
+  it("Causeways can't pass through an opponent's Lantern", () => {
+    const s = blankMain(3);
+    const { edges, vertices } = edgePath(s, 5, 2);
+    s.roads[edges[0]] = 0;
+    s.buildings[vertices[1]] = { owner: 1, kind: "lantern" };
+    s.players[0].hand = handOf({ wood: 1, stone: 1 });
+    expect(apply(s, { type: "build", player: 0, kind: "road", at: edges[1] }).ok).toBe(false);
+  });
+
+  it("upgrades a Lantern to a Beacon for 2 Glowgrain + 3 Starsilver", () => {
+    const s = blankMain(3);
+    s.buildings[3] = { owner: 0, kind: "lantern" };
+    s.players[0].lanternsLeft = 4;
+    s.players[0].hand = handOf({ grain: 2, silver: 2 });
+    expect(apply(s, { type: "build", player: 0, kind: "beacon", at: 3 }).ok).toBe(false);
+    s.players[0].hand.silver = 3;
+    const r = mustApply(s, { type: "build", player: 0, kind: "beacon", at: 3 });
+    expect(r.buildings[3]?.kind).toBe("beacon");
+    expect(r.players[0].lanternsLeft).toBe(5);
+    expect(r.players[0].beaconsLeft).toBe(3);
+    expect(victoryPoints(r, 0)).toBe(2);
+    // Can't build a Beacon on someone else's Lantern.
+    r.buildings[30] = { owner: 1, kind: "lantern" };
+    r.players[0].hand = handOf({ grain: 2, silver: 3 });
+    expect(apply(r, { type: "build", player: 0, kind: "beacon", at: 30 }).ok).toBe(false);
+  });
+
+  it("enforces piece limits", () => {
+    const s = blankMain(3);
+    s.buildings[3] = { owner: 0, kind: "lantern" };
+    s.players[0].beaconsLeft = 0;
+    s.players[0].hand = handOf({ grain: 2, silver: 3 });
+    expect(apply(s, { type: "build", player: 0, kind: "beacon", at: 3 }).ok).toBe(false);
+  });
+
+  it("can't build before rolling or on another player's turn", () => {
+    const s = afterSetup(3);
+    s.players[0].hand = handOf({ wood: 5, stone: 5 });
+    const spot = legalRoadSpots({ ...s, phase: "main" }, 0)[0];
+    expect(apply(s, { type: "build", player: 0, kind: "road", at: spot }).ok).toBe(false);
+    s.phase = "main";
+    expect(apply(s, { type: "build", player: 1, kind: "road", at: spot }).ok).toBe(false);
+    expect(apply(s, { type: "build", player: 0, kind: "road", at: spot }).ok).toBe(true);
+  });
+});
+
+describe("the Fog (robber)", () => {
+  it("a 7 makes big hands discard half, then the roller moves the Fog and steals", () => {
+    const s = blankMain(3);
+    s.phase = "roll";
+    s.players[0].hand = handOf({ wood: 3, stone: 2 }); // 5: safe
+    s.players[1].hand = handOf({ wood: 4, silk: 5 }); // 9: discards 4
+    s.players[2].hand = handOf({ grain: 8 }); // 8: discards 4
+    rigRoll(s, 7);
+    let r = mustApply(s, { type: "roll", player: 0 });
+    expect(r.phase).toBe("discard");
+    expect(r.pendingDiscard).toEqual([0, 4, 4]);
+    expect(apply(r, { type: "discard", player: 1, cards: handOf({ wood: 3 }) }).ok).toBe(false);
+    expect(apply(r, { type: "discard", player: 0, cards: handOf({ wood: 1 }) }).ok).toBe(false);
+    r = mustApply(r, { type: "discard", player: 1, cards: handOf({ wood: 2, silk: 2 }) });
+    expect(r.phase).toBe("discard");
+    r = mustApply(r, { type: "discard", player: 2, cards: handOf({ grain: 4 }) });
+    expect(r.phase).toBe("fog");
+    expect(handSize(r.players[1].hand)).toBe(5);
+
+    const target = landTile(r);
+    r.buildings[target.vertices[0]] = { owner: 1, kind: "lantern" };
+    expect(apply(r, { type: "moveFog", player: 0, tile: r.fogTile, victim: null }).ok).toBe(false);
+    expect(apply(r, { type: "moveFog", player: 0, tile: target.id, victim: null }).ok).toBe(false);
+    expect(apply(r, { type: "moveFog", player: 0, tile: target.id, victim: 2 }).ok).toBe(false);
+    const after = mustApply(r, { type: "moveFog", player: 0, tile: target.id, victim: 1 });
+    expect(after.fogTile).toBe(target.id);
+    expect(handSize(after.players[0].hand)).toBe(6);
+    expect(handSize(after.players[1].hand)).toBe(4);
+    expect(after.phase).toBe("main");
+  });
+
+  it("no discards: straight to moving the Fog; no victims means no steal", () => {
+    const s = blankMain(3);
+    s.phase = "roll";
+    rigRoll(s, 7);
+    const r = mustApply(s, { type: "roll", player: 0 });
+    expect(r.phase).toBe("fog");
+    const tile = landTile(r);
+    expect(stealTargets(r, tile.id, 0)).toEqual([]);
+    const after = mustApply(r, { type: "moveFog", player: 0, tile: tile.id, victim: null });
+    expect(after.phase).toBe("main");
+  });
+
+  it("you can't steal from yourself or from an empty hand", () => {
+    const s = blankMain(3);
+    const tile = landTile(s);
+    s.buildings[tile.vertices[0]] = { owner: 0, kind: "lantern" };
+    s.buildings[tile.vertices[3]] = { owner: 2, kind: "lantern" };
+    expect(stealTargets(s, tile.id, 0)).toEqual([]);
+    s.players[2].hand.wood = 1;
+    expect(stealTargets(s, tile.id, 0)).toEqual([2]);
+  });
+
+  it("a Warden before rolling moves the Fog then returns to the roll", () => {
+    const s = afterSetup(3);
+    s.players[0].omens = ["warden"];
+    let r = mustApply(s, { type: "playOmen", player: 0, omen: "warden" });
+    expect(r.phase).toBe("fog");
+    const tile = r.board.tiles.find((t) => t.id !== r.fogTile && stealTargets(r, t.id, 0).length === 0)!;
+    r = mustApply(r, { type: "moveFog", player: 0, tile: tile.id, victim: null });
+    expect(r.phase).toBe("roll");
+    expect(r.players[0].wardensPlayed).toBe(1);
+    expect(apply(r, { type: "playOmen", player: 0, omen: "warden" }).ok).toBe(false);
+  });
+});
+
+describe("Omens", () => {
+  it("new Omens wait a turn and only one plays per turn", () => {
+    const s = blankMain(3);
+    s.players[0].hand = { ...COSTS.omen };
+    let r = mustApply(s, { type: "buyOmen", player: 0 });
+    expect(r.deck).toHaveLength(24);
+    expect(r.players[0].newOmens).toHaveLength(1);
+    r.players[0].newOmens = ["windfall"];
+    expect(apply(r, { type: "playOmen", player: 0, omen: "windfall", resources: ["wood", "wood"] }).ok).toBe(false);
+    r = mustApply(r, { type: "endTurn", player: 0 });
+    expect(r.players[0].omens).toEqual(["windfall"]);
+  });
+
+  it("Windfall, Tithe and Causeway Crew", () => {
+    const s = blankMain(3);
+    s.players[0].omens = ["windfall", "tithe", "crew"];
+    let r = mustApply(s, { type: "playOmen", player: 0, omen: "windfall", resources: ["silver", "grain"] });
+    expect(r.players[0].hand).toEqual(handOf({ silver: 1, grain: 1 }));
+    expect(apply(r, { type: "playOmen", player: 0, omen: "tithe", resources: ["wood"] }).ok).toBe(false);
+
+    const t = blankMain(3);
+    t.players[0].omens = ["tithe"];
+    t.players[1].hand = handOf({ silk: 3, wood: 1 });
+    t.players[2].hand = handOf({ silk: 2 });
+    r = mustApply(t, { type: "playOmen", player: 0, omen: "tithe", resources: ["silk"] });
+    expect(r.players[0].hand.silk).toBe(5);
+    expect(r.players[1].hand).toEqual(handOf({ wood: 1 }));
+
+    const c = blankMain(3);
+    c.buildings[12] = { owner: 0, kind: "lantern" };
+    c.players[0].omens = ["crew"];
+    r = mustApply(c, { type: "playOmen", player: 0, omen: "crew" });
+    expect(r.phase).toBe("crew");
+    r = mustApply(r, { type: "build", player: 0, kind: "road", at: legalRoadSpots(r, 0)[0] });
+    r = mustApply(r, { type: "build", player: 0, kind: "road", at: legalRoadSpots(r, 0)[0] });
+    expect(r.phase).toBe("main");
+    expect(r.players[0].roadsLeft).toBe(13);
+    expect(handSize(r.players[0].hand)).toBe(0);
+  });
+
+  it("Lamplighters count as hidden Glow", () => {
+    const s = blankMain(3);
+    s.players[0].omens = ["lamplighter", "lamplighter"];
+    expect(victoryPoints(s, 0)).toBe(2);
+  });
+
+  it("the Night Watch goes to the first with 3 Wardens and moves only on a strictly larger count", () => {
+    let s = blankMain(3);
+    const playWarden = (st: GameState, p: number) => {
+      st.current = p;
+      st.phase = "main";
+      st.omenPlayedThisTurn = false;
+      st.players[p].omens.push("warden");
+      let r = mustApply(st, { type: "playOmen", player: p, omen: "warden" });
+      const tile = r.board.tiles.find((t) => t.id !== r.fogTile)!;
+      r = mustApply(r, { type: "moveFog", player: p, tile: tile.id, victim: null });
+      return r;
+    };
+    for (let i = 0; i < 3; i++) s = playWarden(s, 1);
+    expect(s.nightWatch).toBe(1);
+    for (let i = 0; i < 3; i++) s = playWarden(s, 2);
+    expect(s.nightWatch).toBe(1);
+    s = playWarden(s, 2);
+    expect(s.nightWatch).toBe(2);
+    expect(victoryPoints(s, 2)).toBe(2);
+  });
+});
+
+describe("Longest Causeway", () => {
+  it("needs 5, passes only on a strictly longer road, and breaks on an enemy Lantern", () => {
+    const s = blankMain(3);
+    const path = edgePath(s, 0, 7);
+    for (const e of path.edges.slice(0, 4)) s.roads[e] = 0;
+    s.buildings[path.vertices[0]] = { owner: 0, kind: "lantern" };
+    s.players[0].hand = handOf({ wood: 3, stone: 3 });
+    let r = mustApply(s, { type: "build", player: 0, kind: "road", at: path.edges[4] });
+    expect(longestRoadLength(r, 0)).toBe(5);
+    expect(r.longestRoad).toBe(0);
+    expect(victoryPoints(r, 0)).toBe(3);
+
+    // An opponent Lantern in the middle (vertex 3) cuts it into 3 + 2.
+    r.current = 1;
+    r.buildings[path.vertices[3]] = null;
+    const mid = path.vertices[3];
+    // Give player 1 a road to the middle corner so the Lantern is legal.
+    const spur = r.board.vertices[mid].edges.find((e) => !path.edges.includes(e))!;
+    r.roads[spur] = 1;
+    r.players[1].hand = { ...COSTS.lantern };
+    r = mustApply(r, { type: "build", player: 1, kind: "lantern", at: mid });
+    expect(longestRoadLength(r, 0)).toBe(3);
+    expect(r.longestRoad).toBeNull();
+  });
+
+  it("a tie keeps the current holder", () => {
+    const s = blankMain(2);
+    const a = edgePath(s, 0, 5);
+    for (const e of a.edges.slice(0, 4)) s.roads[e] = 0;
+    s.players[0].hand = handOf({ wood: 1, stone: 1 });
+    let r = mustApply(s, { type: "build", player: 0, kind: "road", at: a.edges[4] });
+    expect(r.longestRoad).toBe(0);
+    // A second five-long path that shares no corner with the first.
+    const near = new Set(a.vertices.flatMap((v) => [v, ...r.board.vertices[v].neighbors]));
+    let b: ReturnType<typeof edgePath> | null = null;
+    for (const v of r.board.vertices) {
+      if (near.has(v.id)) continue;
+      try {
+        const cand = edgePath(r, v.id, 5);
+        if (cand.vertices.every((x) => !near.has(x))) {
+          b = cand;
+          break;
+        }
+      } catch {
+        /* no path from here */
+      }
+    }
+    expect(b).not.toBeNull();
+    for (const e of b!.edges.slice(0, 4)) r.roads[e] = 1;
+    r.current = 1;
+    r.players[1].hand = handOf({ wood: 1, stone: 1 });
+    r = mustApply(r, { type: "build", player: 1, kind: "road", at: b!.edges[4] });
+    expect(longestRoadLength(r, 1)).toBe(5);
+    expect(r.longestRoad).toBe(0);
+  });
+});
+
+describe("trading", () => {
+  it("uses 4:1 by default, 3:1 and 2:1 at ferries", () => {
+    const s = blankMain(3);
+    expect(tradeRatio(s, 0, "wood")).toBe(4);
+    const any = s.board.harbors.find((h) => h.kind === "any")!;
+    s.buildings[s.board.edges[any.edge].a] = { owner: 0, kind: "lantern" };
+    expect(tradeRatio(s, 0, "wood")).toBe(3);
+    const special = s.board.harbors.find((h) => h.kind === "silver")!;
+    s.buildings[s.board.edges[special.edge].b] = { owner: 0, kind: "lantern" };
+    expect(tradeRatio(s, 0, "silver")).toBe(2);
+    s.players[0].hand = handOf({ silver: 2 });
+    const r = mustApply(s, { type: "bankTrade", player: 0, give: "silver", get: "wood" });
+    expect(r.players[0].hand).toEqual(handOf({ wood: 1 }));
+  });
+
+  it("player trades need acceptance and enough cards", () => {
+    const s = blankMain(3);
+    s.players[0].hand = handOf({ wood: 2 });
+    s.players[1].hand = handOf({ silver: 1 });
+    let r = mustApply(s, { type: "offerTrade", player: 0, give: handOf({ wood: 2 }), get: handOf({ silver: 1 }) });
+    expect(apply(r, { type: "acceptOffer", player: 0, partner: 1 }).ok).toBe(false);
+    expect(apply(r, { type: "respondTrade", player: 2, accept: true }).ok).toBe(false);
+    r = mustApply(r, { type: "respondTrade", player: 2, accept: false });
+    r = mustApply(r, { type: "respondTrade", player: 1, accept: true });
+    r = mustApply(r, { type: "acceptOffer", player: 0, partner: 1 });
+    expect(r.players[0].hand).toEqual(handOf({ silver: 1 }));
+    expect(r.players[1].hand).toEqual(handOf({ wood: 2 }));
+    expect(r.trade).toBeNull();
+  });
+});
+
+describe("winning", () => {
+  it("the current player wins on reaching 10 Glow during their turn", () => {
+    const s = blankMain(3);
+    const spots = [0, 8, 16, 24, 33, 41, 50];
+    let placed = 0;
+    for (const v of spots) {
+      if (s.board.vertices[v].neighbors.some((n) => s.buildings[n])) continue;
+      s.buildings[v] = { owner: 0, kind: "beacon" };
+      placed++;
+      if (placed === 4) break;
+    }
+    s.players[0].omens = ["lamplighter"];
+    expect(victoryPoints(s, 0)).toBe(9);
+    s.players[0].hand = { ...COSTS.omen };
+    s.deck.push("lamplighter");
+    const r = mustApply(s, { type: "buyOmen", player: 0 });
+    expect(r.phase).toBe("over");
+    expect(r.winner).toBe(0);
+    expect(apply(r, { type: "endTurn", player: 0 }).ok).toBe(false);
+  });
+});
+
+describe("conservation", () => {
+  it("resources are never created or destroyed across a random game", () => {
+    let s = afterSetup(4, 3);
+    const total = (st: GameState) => {
+      const sum = emptyHand();
+      for (const r of Object.keys(sum) as Resource[]) sum[r] = st.bank[r] + st.players.reduce((a, p) => a + p.hand[r], 0);
+      return sum;
+    };
+    const start = total(s);
+    for (let i = 0; i < 40; i++) {
+      if (s.phase === "roll") s = mustApply(s, { type: "roll", player: s.current });
+      if (s.phase === "discard") {
+        for (let p = 0; p < 4; p++) {
+          let need = s.pendingDiscard[p];
+          if (!need) continue;
+          const cards = emptyHand();
+          for (const r of Object.keys(cards) as Resource[]) {
+            const take = Math.min(need, s.players[p].hand[r]);
+            cards[r] = take;
+            need -= take;
+          }
+          s = mustApply(s, { type: "discard", player: p, cards });
+        }
+      }
+      if (s.phase === "fog") {
+        const tile = s.board.tiles.find((t) => t.id !== s.fogTile)!;
+        const v = stealTargets(s, tile.id, s.current);
+        s = mustApply(s, { type: "moveFog", player: s.current, tile: tile.id, victim: v[0] ?? null });
+      }
+      expect(total(s)).toEqual(start);
+      s = mustApply(s, { type: "endTurn", player: s.current });
+    }
+  });
+});
