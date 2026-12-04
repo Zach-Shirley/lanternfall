@@ -637,8 +637,14 @@ function step(s: GameState, a: Action) {
   checkWin(s);
 }
 
+/** Copies everything except the board, which never changes after setup. */
+export function cloneState(state: GameState): GameState {
+  const { board, ...rest } = state;
+  return { ...structuredClone(rest), board };
+}
+
 export function apply(state: GameState, action: Action): ApplyResult {
-  const s = structuredClone(state);
+  const s = cloneState(state);
   try {
     step(s, action);
   } catch (err) {
