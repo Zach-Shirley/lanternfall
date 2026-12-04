@@ -271,12 +271,16 @@ function BoardImpl({ state, highlights, hitTiles, hitKey, sparks, onVertex, onEd
         ))}
         <pattern id="waves" width="34" height="18" patternUnits="userSpaceOnUse">
           <path d="M2 12 Q8.5 7 15 12 T28 12" fill="none" stroke="rgba(255,255,255,0.13)" strokeWidth={1.5} strokeLinecap="round" />
+          <animateTransform attributeName="patternTransform" type="translate" from="0 0" to="34 0" dur="9s" repeatCount="indefinite" />
         </pattern>
+        <filter id="islandShadow" x="-10%" y="-10%" width="120%" height="120%">
+          <feDropShadow dx="0" dy="4" stdDeviation="5" floodColor="#0d2f4a" floodOpacity="0.45" />
+        </filter>
       </defs>
 
       <path d={seaPath} fill="#3a7fb4" stroke="#2a628f" strokeWidth={3} className="sea" />
       <path d={seaPath} fill="url(#waves)" />
-      <path d={islandPath} fill="#e8d39b" stroke="#c9ad6e" strokeWidth={2} />
+      <path d={islandPath} fill="#e8d39b" stroke="#c9ad6e" strokeWidth={2} filter="url(#islandShadow)" />
 
       {board.harbors.map((h) => (
         <HarborBadge key={h.edge} board={board} edge={h.edge} kind={h.kind} />
@@ -291,6 +295,7 @@ function BoardImpl({ state, highlights, hitTiles, hitKey, sparks, onVertex, onEd
             <g
               key={t.id}
               className={`tile ${clickable ? "tile-target" : ""} ${t.id === state.robberTile ? "tile-robbed" : ""}`}
+              style={{ animationDelay: `${0.04 * ((t.q + 2) * 5 + (t.r + 2)) * 0.6}s` }}
               onClick={clickable ? () => onTile?.(t.id) : undefined}
             >
               <path d={d} fill={`url(#terrain-${t.terrain})`} stroke="#f3e6c4" strokeWidth={2.5} />

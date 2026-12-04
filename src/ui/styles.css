@@ -1404,20 +1404,30 @@ input {
 .roll-pop span {
   font-family: var(--display);
   font-weight: 800;
-  font-size: 120px;
+  font-size: 64px;
   line-height: 1;
-  color: #fff4cf;
-  text-shadow: 0 0 40px rgba(255, 220, 150, 0.8), 0 8px 30px rgba(0, 0, 0, 0.8);
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #2b1d10;
+  background: #f7ecd2;
+  border: 3px solid #b79a6a;
+  box-shadow: 0 10px 24px -6px rgba(13, 47, 74, 0.6);
 }
 .roll-pop.seven span {
-  color: #ff5a6e;
-  text-shadow: 0 0 50px rgba(255, 60, 90, 0.9), 0 8px 30px rgba(0, 0, 0, 0.8);
+  color: #c0261c;
 }
 .roll-pop small {
+  margin-top: 8px;
   font-weight: 700;
-  font-size: 18px;
-  color: #ffb3bc;
-  letter-spacing: 0.06em;
+  font-size: 14px;
+  color: #fff;
+  background: #3a2a1a;
+  padding: 4px 12px;
+  border-radius: 999px;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 @keyframes rollpop {
@@ -1447,40 +1457,56 @@ input {
 .modal-back > .modal {
   position: relative;
 }
-.sky-settlement {
+.confetti {
   position: absolute;
-  bottom: -60px;
-  width: calc(18px * var(--s));
-  height: calc(24px * var(--s));
-  border-radius: 40% 40% 30% 30%;
-  background: radial-gradient(circle at 50% 70%, #fff4cf 0%, var(--pc) 45%, color-mix(in srgb, var(--pc) 40%, #000) 100%);
-  box-shadow: 0 0 calc(30px * var(--s)) var(--pc);
+  top: -20px;
+  width: calc(9px * var(--s));
+  height: calc(14px * var(--s));
+  border-radius: 2px;
   opacity: 0;
-  animation: rise linear infinite;
+  animation: confetti linear infinite;
 }
-@keyframes rise {
+@keyframes confetti {
   0% {
-    transform: translate(0, 0);
+    transform: translate(0, 0) rotate(0deg);
     opacity: 0;
   }
-  10% {
-    opacity: 0.95;
-  }
-  50% {
-    transform: translate(18px, -55vh);
-  }
-  90% {
-    opacity: 0.8;
+  8% {
+    opacity: 1;
   }
   100% {
-    transform: translate(-12px, -115vh);
+    transform: translate(var(--drift), 110vh) rotate(720deg);
+    opacity: 0.9;
+  }
+}
+/* Board juice: tiles deal in, roads grow from their middle. */
+.tile {
+  animation: deal 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes deal {
+  from {
     opacity: 0;
+    transform: scale(0.6);
+  }
+}
+.road line {
+  animation: grow 0.35s ease-out;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes grow {
+  from {
+    transform: scale(0.15);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .spark,
   .roll-pop,
-  .sky-settlement,
+  .confetti,
+  .tile,
+  .road line,
   .pulse,
   .robber-drift {
     animation: none !important;
@@ -1492,10 +1518,58 @@ input {
 }
 @media (max-width: 960px) {
   .roll-pop span {
-    font-size: 84px;
+    font-size: 46px;
+    width: 88px;
+    height: 88px;
   }
 }
 
 .small-note {
   font-size: 12px;
+}
+
+/* ---------------------------------------------------------- narrow screens (v0.3 fixes) */
+.menu {
+  grid-template-columns: minmax(0, 1fr);
+}
+.menu-card {
+  min-width: 0;
+  justify-self: center;
+}
+@media (max-width: 540px) {
+  .menu {
+    padding: 14px;
+  }
+  .menu-card {
+    padding: 24px 16px 20px;
+    border-radius: 20px;
+  }
+  .wordmark {
+    font-size: 40px;
+  }
+  .seat-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .seat-row input {
+    flex: 1 1 150px;
+  }
+  .seat-row .seg {
+    margin-left: 22px;
+  }
+  .setup-row {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 960px) {
+  /* On phones the place/cancel card sits on the half of the board away from the picked spot. */
+  .float-card.confirm.at-top {
+    top: 60px;
+    bottom: auto;
+  }
+  .float-card.confirm.at-bottom {
+    position: fixed;
+    top: auto;
+    bottom: calc(140px + env(safe-area-inset-bottom));
+  }
 }

@@ -1,3 +1,4 @@
+import { tileCenter } from "../engine/board";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   canAfford,
@@ -78,7 +79,7 @@ export function statusText(state: GameState, seats: SeatInfo[], me: number | nul
     case "robber":
       return mine ? "Move the robber to a new tile" : `${name(cur)} is moving the robber`;
     case "roadBuilding":
-      return mine ? `Lay ${state.freeRoadsLeft} free Road${state.freeRoadsLeft === 1 ? "" : "s"}` : `${name(cur)}'s roadBuilding is building`;
+      return mine ? `Lay ${state.freeRoadsLeft} free Road${state.freeRoadsLeft === 1 ? "" : "s"}` : `${name(cur)} is placing free Roads`;
     case "main":
       if (state.trade && me !== null && state.trade.from !== me && state.trade.responses[me] === "pending") return `${name(state.trade.from)} offers a trade`;
       return mine ? "Build, trade, or end your turn" : `${name(cur)}'s turn`;
@@ -185,7 +186,15 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
         ? "Lay a Road here?"
         : state.phase === "setup" || mode === "settlement"
           ? "Build a settlement here?"
-          : "Raise a City here?";
+          : "Upgrade to a City here?";
+  // Keep the confirm card on the half of the board away from the picked spot.
+  const pendingY = !pending
+    ? 0
+    : pending.kind === "vertex"
+      ? state.board.vertices[pending.id].y
+      : pending.kind === "edge"
+        ? (state.board.vertices[state.board.edges[pending.id].a].y + state.board.vertices[state.board.edges[pending.id].b].y) / 2
+        : tileCenter(state.board.tiles[pending.id].q, state.board.tiles[pending.id].r).y;
 
   const doVertex = (v: number) => {
     if (me === null) return;
@@ -294,7 +303,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
             touch={touch}
           />
           {pending && (
-            <div className="float-card confirm">
+            <div className={`float-card confirm ${pendingY < 0 ? "at-bottom" : "at-top"}`}>
               <div className="fc-title">{pendingLabel}</div>
               <div className="turn-row">
                 <button className="secondary-btn" onClick={() => setPending(null)}>
@@ -306,7 +315,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
               </div>
             </div>
           )}
-          {showRollPop && dice && (
+          {showRollPop && dice && state.phase !== "over" && (
             <div key={diceKey} className={`roll-pop ${dice[0] + dice[1] === 7 ? "seven" : ""}`} aria-hidden>
               <span>{dice[0] + dice[1]}</span>
               {dice[0] + dice[1] === 7 && <small>Move the robber</small>}
@@ -614,6 +623,9 @@ function TradeModal({ state, me, dispatch, onClose }: { state: GameState; me: nu
       ) : (
         <>
           <div className="picker-label">Give (your rate shown)</div>
+          {RESOURCES.every((r) => hand[r] < tradeRatio(state, me, r)) && (
+            <p className="muted small-note">You need 4 of one resource to trade with the bank (fewer at a harbor).</p>
+          )}
           <div className="bank-row">
             {RESOURCES.map((r) => {
               const ratio = tradeRatio(state, me, r);
@@ -633,8 +645,12 @@ function TradeModal({ state, me, dispatch, onClose }: { state: GameState; me: nu
               <button
                 key={r}
                 className="bank-card"
-                disabled={!bankGive || bankGive === r || state.bank[r] === 0}
-                onClick={() => bankGive && dispatch({ type: "bankTrade", player: me, give: bankGive, get: r })}
+                disabled={!bankGive || bankGive === r || state.bank[r] === 0 || hand[bankGive] < tradeRatio(state, me, bankGive)}
+                onClick={() => {
+                  if (!bankGive) return;
+                  dispatch({ type: "bankTrade", player: me, give: bankGive, get: r });
+                  if (hand[bankGive] - tradeRatio(state, me, bankGive) < tradeRatio(state, me, bankGive)) setBankGive(null);
+                }}
               >
                 <ResIcon r={r} size={34} />
                 <span>{RESOURCE_NAME[r]}</span>
@@ -673,18 +689,20 @@ function DevModal({ kind, state, me, dispatch, onClose }: { kind: "yearOfPlenty"
 function GameOver({ state, seats, me, onExit, onNewGame }: { state: GameState; seats: SeatInfo[]; me: number | null; onExit: () => void; onNewGame?: () => void }) {
   const ranking = state.players.map((_, p) => p).sort((a, b) => victoryPoints(state, b) - victoryPoints(state, a));
   const w = state.winner!;
+  const colors = [...PLAYER_COLORS.slice(0, state.playerCount), "#f7ecd2", "#e9b931"];
   const sky = (
     <div className="sky" aria-hidden>
-      {Array.from({ length: 26 }, (_, i) => (
+      {Array.from({ length: 48 }, (_, i) => (
         <span
           key={i}
-          className="sky-settlement"
+          className="confetti"
           style={{
-            left: `${(i * 37) % 100}%`,
-            animationDelay: `${(i * 0.53) % 6}s`,
-            animationDuration: `${7 + ((i * 1.7) % 5)}s`,
-            ["--pc" as string]: i % 3 === 0 ? "#fff4cf" : PLAYER_COLORS[w],
-            ["--s" as string]: `${0.6 + ((i * 0.37) % 0.8)}`
+            left: `${(i * 37 + 11) % 100}%`,
+            animationDelay: `${(i * 0.29) % 4.5}s`,
+            animationDuration: `${4.5 + ((i * 1.3) % 3)}s`,
+            background: i % 4 === 0 ? PLAYER_COLORS[w] : colors[i % colors.length],
+            ["--s" as string]: `${0.7 + ((i * 0.37) % 0.7)}`,
+            ["--drift" as string]: `${((i * 53) % 80) - 40}px`
           }}
         />
       ))}

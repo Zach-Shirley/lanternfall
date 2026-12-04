@@ -4,7 +4,7 @@ A settle-and-trade board game for 2 to 4 players in the browser. Build settlemen
 
 You can play against bots, with friends passing one screen, or online with friends on their own devices, with bots filling any empty seats.
 
-**Status: playable, v0.3 (December 2026).** The full base rules work, along with bots, hot-seat play and online rooms. v0.2 added phone controls with tap-to-confirm, harder-to-exploit bots and some animation. v0.3 replaced the neon night theme and invented names with a classic tabletop look (blue sea, sand border, printed-style tiles) and the genre's plain terms. Scripted tests and AI browser play-tests have played it; real groups of people and real phones haven't yet.
+**Status: playable, v0.3 (December 2026).** The full base rules work, along with bots, hot-seat play and online rooms. v0.2 added phone controls with tap-to-confirm, harder-to-exploit bots and some animation. v0.3 replaced the neon night theme and invented names with a classic tabletop look (blue sea, sand border, printed-style tiles) and the genre's plain terms. A later v0.3 pass added board animation (tiles deal in, roads grow, waves drift, a number-token roll pop, confetti on a win) and fixed the phone menu and confirm card. Scripted tests and AI browser play-tests have played it; real groups of people and real phones haven't yet.
 
 **Play it:** https://lanternfall-seven.vercel.app
 
@@ -51,7 +51,7 @@ Several humans can share one screen. Between turns a "Pass to …" screen keeps 
 
 `npm run sim -- 40` plays all-bot games. Measured on 2026-12-03 with seats 0-1 Normal and seats 2-3 Easy: Normal won 31 of 40 (29 of 40 in v0.1; the bots use some randomness, so runs vary), games averaged 76 turns (about 19 rounds), and there were 0 illegal moves.
 
-`npx tsx scripts/bench/bench.ts 200 4` plays the current Normal bot against a frozen copy of the v0.1 bot, with mirrored seats. The v0.2 changes are aimed at being harder to exploit, not at beating other bots, and head to head they are even: 48.5% over 200 games, within noise of 50% (separate runs varied by about 5 points). A stricter trading rule, refusing even swaps with anyone even 1 VP ahead, cost about 5 points against other bots, so the bots use the softer rule above. Tuning tried during v0.2 (more weight on Cities, on Grain and Ore, or on new resources) did not beat v0.1 either, so the weights stayed.
+`npx tsx scripts/bench/bench.ts 200 4` plays the current Normal bot against a frozen copy of the v0.1 bot, with mirrored seats. The v0.2 changes are aimed at being harder to exploit, not at beating other bots, and head to head they are even: 48.5% over 200 games, within noise of 50% (separate runs varied by about 5 points). A stricter trading rule, refusing even swaps with anyone even 1 VP ahead, cost about 5 points against other bots, so the bots use the softer rule above. Tuning tried during v0.2 (more weight on Cities, on Grain and Ore, or on new resources) did not beat v0.1 either, so the weights stayed. In v0.3, a robber that weighs rivals by how far ahead they are and how many cards they hold scored 44.8% over 600 games, and making fewer trade offers scored 41.7% over 600, so neither shipped.
 
 ## Online
 
@@ -95,6 +95,13 @@ The build uses relative paths by default, so it also works from a sub-folder. Th
     - bots made many offers you couldn't accept, with no reason given;
     - tap targets were small.
   - Not covered: an online game played to the end, Road Building, and Longest Road by hand.
+- **Third AI play-test (2026-12-04, v0.3):** a Sonnet agent played a full desktop game against three Normal bots to a 10 VP win (setup, building, bank trades at 3:1 and 2:1, an accepted player trade, discards, the robber, Monopoly and Road Building), then 6+ turns on an emulated iPhone 13. It saw no console errors and no horizontal scrolling during play. Its findings were fixed:
+    - on a phone the start menu was clipped, hiding the bot-level and speed buttons;
+    - the phone Place/Cancel card covered your hand (it now sits on whichever half of the board is away from the spot you picked);
+    - the bank tab gave no hint when nothing was affordable, and after a trade it let you pick a trade you could no longer afford;
+    - the status line read "roadBuilding is building" during another player's Road Building;
+    - the roll pop could cover the game-over screen.
+  - Not fixed: bots still make many 1-for-1 offers that nobody takes. Throttling them cut offers by two thirds but measurably weakened the bots (below), so the old rule stayed.
 - **Never tested:** real phones and touch screens (only emulated), sound on real speakers, real groups of people, long online sessions on the free server.
 
 ## Known limitations
