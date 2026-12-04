@@ -409,7 +409,7 @@ function OfferPanel({ state, seats, me, dispatch }: { state: GameState; seats: S
           r === "self" ? null : (
             <div key={p} className={`resp resp-${r}`} style={{ ["--pc" as string]: PLAYER_COLORS[p] }}>
               <span className="seat-dot" />
-              {seats[p].name}: {r === "pending" ? "thinking…" : r === "accept" ? "accepts" : "declines"}
+              {p === me ? "You" : seats[p].name}: {r === "pending" ? (p === me ? "your answer?" : "thinking…") : r === "accept" ? "accept" + (p === me ? "" : "s") : "decline" + (p === me ? "" : "s")}
               {mine && r === "accept" && me !== null && (
                 <button className="mini-btn" onClick={() => dispatch({ type: "acceptOffer", player: me, partner: p })}>
                   Trade

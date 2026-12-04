@@ -35,10 +35,10 @@ Several humans can share one screen. Between turns a "Pass to …" screen keeps 
 
 ## Bots
 
-- **Normal** scores corners by pips, resource variety and ferries, and plans Causeways toward the best open corner with a shortest-path search. It builds Beacons first, then Lanterns, roads and Omens, and trades with the bank toward whatever it is closest to affording. It offers a 1-for-1 swap to the other players twice a turn at most, and accepts a trade only when it gives away spare cards for something it needs. It refuses to trade with anyone on 8 or more Glow. It puts the Fog on the leader's best tile and plays Wardens to defend its own tiles or chase the Night Watch.
+- **Normal** scores corners by pips, resource variety and ferries, and plans Causeways toward the best open corner with a shortest-path search. It builds Beacons first, then Lanterns, roads and Omens, and trades with the bank toward whatever it is closest to affording. It offers one swap to the other players at most once a turn, when it is one or two cards short, and accepts a trade only when it gives away spare cards for something it needs. It refuses to trade with anyone on 8 or more Glow. It puts the Fog on the leader's best tile and plays Wardens to defend its own tiles or chase the Night Watch.
 - **Easy** picks among its top three corners at random, never offers trades and accepts trades at random.
 
-`npm run sim -- 30` plays all-bot games. Measured on 2026-12-03 with seats 0-1 Normal and seats 2-3 Easy: Normal won 22 of 30, games averaged 73 turns (about 18 rounds), and there were 0 illegal moves.
+`npm run sim -- 40` plays all-bot games. Measured on 2026-12-03 with seats 0-1 Normal and seats 2-3 Easy: Normal won 29 of 40, games averaged 72 turns (about 18 rounds), and there were 0 illegal moves.
 
 ## Online
 
@@ -65,12 +65,12 @@ The build uses relative paths by default, so it also works from a sub-folder. Th
 - **Bot tests** (`tests/bots.test.ts`) play 20 full games with 2, 3 and 4 players at both levels and check that they finish with no illegal moves and in a reasonable number of turns.
 - **Server tests** (`tests/server.test.ts`) create and join a room, check that only the host can start, that a seat can't act for another seat, and that bots fill seats. They also check that other hands are hidden and the RNG state is not sent, and that a seat resumes with its token and is refused with a wrong one.
 - **Checked by hand in a browser:** setup, rolling, production flashes, building, the Warden, moving the Fog and choosing a victim, player trades, and a two-tab online room.
-- **AI browser play-test:** a Sonnet agent played the live site in a browser (see the release notes below).
+- **AI browser play-test (2026-12-03):** a Sonnet agent played the live site with Playwright. It played 14 solo turns against bots (setup, building, bank and player trades, an Omen, the Fog and a steal) and watched a full 4-bot game to a 10-Glow win. It played hot-seat through 57 hand-overs, including discards and trade answers by the non-current player. Online, it ran two contexts in one room and saw opponents' hands arrive as counts only, and the server refused six kinds of invalid action. It also checked offline install. It found no console errors. Its findings were fixed: bots offered trades too often, declined offers stayed open, and on phones the controls sat below the board. Not covered by it: building a Lantern or Beacon by hand, Windfall and Tithe, online trades and reconnects.
 - **Never tested:** real phones and touch screens, sound on real speakers, real groups of people, long online sessions on the free server.
 
 ## Known limitations
 
-- Desktop first. The phone layout works but needs scrolling, and the board is small.
+- Desktop first. On phones the controls are pinned to the bottom of the screen, but the board is small and its tap targets are tight.
 - Bots are heuristic, not search-based. A strong human should beat Normal.
 - Only the base game: no expansions, custom maps or house-rule toggles yet.
 - Online rooms live in server memory, so a server restart ends any games in progress. The free server sleeps after inactivity.

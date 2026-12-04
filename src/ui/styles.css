@@ -1154,6 +1154,8 @@ input {
     border-left: 0;
     border-top: 1px solid var(--line);
     overflow: visible;
+    /* backdrop-filter would trap the pinned action bar inside this panel */
+    backdrop-filter: none;
   }
   .hand-cards {
     flex-wrap: wrap;
@@ -1179,6 +1181,61 @@ input {
   }
   .net-pill {
     display: none;
+  }
+  .table {
+    padding-bottom: 210px;
+  }
+  .actions {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    border-radius: 20px 20px 0 0;
+    background: rgba(20, 8, 13, 0.96);
+    backdrop-filter: blur(14px);
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    gap: 6px;
+    box-shadow: 0 -12px 40px -10px rgba(0, 0, 0, 0.8);
+  }
+  .actions .dice-row {
+    min-height: 36px;
+  }
+  .actions .die {
+    width: 32px;
+    height: 32px;
+  }
+  .build-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+  }
+  .build-btn {
+    padding: 6px 7px;
+    font-size: 12px;
+  }
+  .cost-dot {
+    width: 8px;
+    height: 8px;
+  }
+  .turn-row .primary-btn,
+  .turn-row .secondary-btn {
+    padding: 9px 10px;
+  }
+  .roll-btn {
+    padding: 8px 20px;
+  }
+  .hint {
+    display: none;
+  }
+  .float-card {
+    bottom: auto;
+    top: 60px;
+  }
+}
+
+@media (pointer: coarse) {
+  .vertex-target circle:first-child {
+    r: 22px;
   }
 }
 

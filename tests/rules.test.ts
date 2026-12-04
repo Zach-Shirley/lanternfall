@@ -424,6 +424,18 @@ describe("trading", () => {
   });
 });
 
+describe("trade offers", () => {
+  it("an offer everyone declines closes itself", () => {
+    const s = blankMain(3);
+    s.players[0].hand = handOf({ wood: 1 });
+    let r = mustApply(s, { type: "offerTrade", player: 0, give: handOf({ wood: 1 }), get: handOf({ silver: 1 }) });
+    r = mustApply(r, { type: "respondTrade", player: 1, accept: false });
+    expect(r.trade).not.toBeNull();
+    r = mustApply(r, { type: "respondTrade", player: 2, accept: false });
+    expect(r.trade).toBeNull();
+  });
+});
+
 describe("winning", () => {
   it("the current player wins on reaching 10 Glow during their turn", () => {
     const s = blankMain(3);

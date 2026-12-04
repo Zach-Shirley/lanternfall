@@ -326,12 +326,12 @@ function mainMove(s: GameState, p: number, level: BotLevel): Action {
     const give = RESOURCES.filter((g) => g !== r && spare[g] >= tradeRatio(s, p, g)).sort((a, b) => spare[b] - spare[a])[0];
     if (give) return { type: "bankTrade", player: p, give, get: r };
   }
-  if (level === "normal" && s.offersThisTurn < 2 && handSize(need) > 0 && handSize(need) <= 2) {
+  if (level === "normal" && s.offersThisTurn < 1 && handSize(need) > 0 && handSize(need) <= 2) {
     const want = RESOURCES.find((r) => need[r] > 0)!;
     const give = RESOURCES.filter((g) => spare[g] > 0 && g !== want).sort((a, b) => spare[b] - spare[a])[0];
     if (give) {
       const offer = emptyHand();
-      offer[give] = spare[give] >= 3 && s.offersThisTurn === 1 ? 2 : 1;
+      offer[give] = spare[give] >= 4 ? 2 : 1;
       const ask = emptyHand();
       ask[want] = 1;
       return { type: "offerTrade", player: p, give: offer, get: ask };

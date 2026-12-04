@@ -584,6 +584,10 @@ function step(s: GameState, a: Action) {
       if (s.trade.responses[p] !== "pending") fail("Already answered");
       if (a.accept && !canAfford(pl.hand, s.trade.get)) fail("You don't have what they want");
       s.trade.responses[p] = a.accept ? "accept" : "decline";
+      if (s.trade.responses.every((r) => r === "decline" || r === "self")) {
+        log(s, s.trade.from, `Nobody takes ${s.players[s.trade.from].name}'s offer.`);
+        s.trade = null;
+      }
       break;
     }
 
