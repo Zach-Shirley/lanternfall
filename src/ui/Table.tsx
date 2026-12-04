@@ -19,6 +19,25 @@ import { isMuted, setMuted, sfx } from "./sound";
 import { PLAYER_COLORS } from "./theme";
 
 type BuildMode = "road" | "lantern" | "beacon" | null;
+export interface Selection {
+  kind: "vertex" | "edge" | "tile";
+  id: number;
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function useCoarsePointer(): boolean {
+  const query = "(pointer: coarse)";
+  const [coarse, setCoarse] = useState(() => typeof window !== "undefined" && window.matchMedia?.(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia?.(query);
+    if (!m) return;
+    const on = () => setCoarse(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return !!coarse;
+}
 type Modal = null | "trade" | "windfall" | "tithe" | "rules";
 
 interface Props {
@@ -52,7 +71,7 @@ export function statusText(state: GameState, seats: SeatInfo[], me: number | nul
     case "roll":
       return mine ? "Roll the dice, or send a Warden first" : `${name(cur)} is about to roll`;
     case "discard": {
-      if (me !== null && state.pendingDiscard[me] > 0) return `The Fog takes its toll: drop ${state.pendingDiscard[me]} cards`;
+      if (me !== null && state.pendingDiscard[me] > 0) return `The Fog takes its toll: drop ${plural(state.pendingDiscard[me], "card")}`;
       const waiting = state.pendingDiscard.map((n, i) => (n > 0 ? name(i) : null)).filter(Boolean);
       return `Waiting for ${waiting.join(", ")} to drop cards`;
     }
@@ -68,6 +87,7 @@ export function statusText(state: GameState, seats: SeatInfo[], me: number | nul
 
 export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }: Props) {
   const [mode, setMode] = useState<BuildMode>(null);
+  const touch = useCoarsePointer();
   const [modal, setModal] = useState<Modal>(null);
   const [victimPick, setVictimPick] = useState<{ tile: number; targets: number[] } | null>(null);
   const [muted, setMutedState] = useState(isMuted());
@@ -129,7 +149,45 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
     return state.board.tiles.filter((t) => t.number === roll && t.id !== state.fogTile).map((t) => t.id);
   }, [state.dice, state.board, state.fogTile, state.phase]);
 
-  const onVertex = (v: number) => {
+  // On a phone the board can be scrolled out of view (Omen cards sit below it): bring it back when a spot must be picked.
+  const boardRef = useRef<HTMLElement | null>(null);
+  const placing = !!mode || (myTurn && (state.phase === "fog" || state.phase === "crew"));
+  useEffect(() => {
+    if (!placing || !boardRef.current || !window.matchMedia("(max-width: 960px)").matches) return;
+    const r = boardRef.current.getBoundingClientRect();
+    if (r.top < 0 || r.top > window.innerHeight * 0.4) boardRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [placing]);
+
+  // On touch screens a tap selects a spot and a second tap (or Place) confirms, so a mis-tap costs nothing.
+  const [pending, setPending] = useState<Selection | null>(null);
+  useEffect(() => setPending(null), [state.seq, mode]);
+  const confirmPending = () => {
+    if (!pending) return;
+    const { kind, id } = pending;
+    setPending(null);
+    if (kind === "vertex") doVertex(id);
+    else if (kind === "edge") doEdge(id);
+    else doTile(id);
+  };
+  const select = (sel: Selection) => {
+    if (!touch) return sel.kind === "vertex" ? doVertex(sel.id) : sel.kind === "edge" ? doEdge(sel.id) : doTile(sel.id);
+    if (pending && pending.kind === sel.kind && pending.id === sel.id) confirmPending();
+    else setPending(sel);
+  };
+  const onVertex = (v: number) => select({ kind: "vertex", id: v });
+  const onEdge = (e: number) => select({ kind: "edge", id: e });
+  const onTile = (t: number) => select({ kind: "tile", id: t });
+  const pendingLabel = !pending
+    ? ""
+    : pending.kind === "tile"
+      ? "Move the Fog here?"
+      : pending.kind === "edge"
+        ? "Lay a Causeway here?"
+        : state.phase === "setup" || mode === "lantern"
+          ? "Light a Lantern here?"
+          : "Raise a Beacon here?";
+
+  const doVertex = (v: number) => {
     if (me === null) return;
     if (state.phase === "setup") dispatch({ type: "build", player: me, kind: "lantern", at: v });
     else if (mode === "lantern" || mode === "beacon") {
@@ -137,12 +195,12 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
       setMode(null);
     }
   };
-  const onEdge = (e: number) => {
+  const doEdge = (e: number) => {
     if (me === null) return;
     dispatch({ type: "build", player: me, kind: "road", at: e });
     if (state.phase === "main") setMode(null);
   };
-  const onTile = (t: number) => {
+  const doTile = (t: number) => {
     if (me === null) return;
     const targets = stealTargets(state, t, me);
     if (targets.length <= 1) dispatch({ type: "moveFog", player: me, tile: t, victim: targets[0] ?? null });
@@ -173,6 +231,20 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
 
   const status = statusText(state, seats, me);
   const dice = state.dice;
+  // The big roll number pops only for a roll made while watching, not when a saved game opens.
+  const diceKey = dice ? `${state.turn}-${dice[0]}-${dice[1]}` : "";
+  const openedWith = useRef(diceKey);
+  const newRoll = !!dice && state.phase !== "setup" && diceKey !== openedWith.current;
+  // Sparks and the pop belong to the moment of the roll; a Lantern built a second later gets no spark.
+  const [fresh, setFresh] = useState(false);
+  useEffect(() => {
+    if (!newRoll) return;
+    setFresh(true);
+    const t = setTimeout(() => setFresh(false), 1700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [diceKey]);
+  const showRollPop = newRoll && fresh;
   const mustDiscard = me !== null && state.phase === "discard" && state.pendingDiscard[me] > 0;
   const mustRespond = me !== null && state.phase === "main" && state.trade && state.trade.from !== me && state.trade.responses[me] === "pending";
 
@@ -204,12 +276,42 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
       </header>
 
       <main className="play">
-        <section className="board-wrap">
+        <section className="board-wrap" ref={boardRef}>
           <div className={`status ${myTurn || mustDiscard || mustRespond ? "status-you" : ""}`} style={{ ["--pc" as string]: PLAYER_COLORS[state.phase === "setup" ? state.setup.order[state.setup.pos] : state.current] }}>
             <span className="status-dot" />
             {status}
           </div>
-          <Board state={state} highlights={highlights} hitTiles={hitTiles} hitKey={state.turn} onVertex={onVertex} onEdge={onEdge} onTile={onTile} />
+          <Board
+            state={state}
+            highlights={highlights}
+            hitTiles={hitTiles}
+            hitKey={state.turn}
+            sparks={fresh}
+            onVertex={onVertex}
+            onEdge={onEdge}
+            onTile={onTile}
+            selected={pending}
+            touch={touch}
+          />
+          {pending && (
+            <div className="float-card confirm">
+              <div className="fc-title">{pendingLabel}</div>
+              <div className="turn-row">
+                <button className="secondary-btn" onClick={() => setPending(null)}>
+                  Cancel
+                </button>
+                <button className="primary-btn" onClick={confirmPending}>
+                  Place
+                </button>
+              </div>
+            </div>
+          )}
+          {showRollPop && dice && (
+            <div key={diceKey} className={`roll-pop ${dice[0] + dice[1] === 7 ? "seven" : ""}`} aria-hidden>
+              <span>{dice[0] + dice[1]}</span>
+              {dice[0] + dice[1] === 7 && <small>The Fog rolls in</small>}
+            </div>
+          )}
           {state.trade && <OfferPanel state={state} seats={seats} me={me} dispatch={dispatch} />}
           {victimPick && me !== null && (
             <div className="float-card victim">
@@ -219,7 +321,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
                   <button key={p} className="victim-btn" style={{ ["--pc" as string]: PLAYER_COLORS[p] }} onClick={() => dispatch({ type: "moveFog", player: me, tile: victimPick.tile, victim: p })}>
                     <span className="seat-dot" />
                     {seats[p].name}
-                    <span className="muted">{cardCount(state, p)} cards</span>
+                    <span className="muted">{plural(cardCount(state, p), "card")}</span>
                   </button>
                 ))}
               </div>
@@ -284,10 +386,10 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
                     </span>
                   </div>
                   <div className="player-stats">
-                    <span title="Resource cards">{cardCount(state, p)} cards</span>
-                    <span title="Omens held">{pl.omens.length + pl.newOmens.length} omens</span>
+                    <span title="Resource cards">{plural(cardCount(state, p), "card")}</span>
+                    <span title="Omens held">{plural(pl.omens.length + pl.newOmens.length, "omen")}</span>
                     <span title="Longest continuous Causeway">road {state.roadLengths[p]}</span>
-                    <span title="Wardens played">{pl.wardensPlayed} wardens</span>
+                    <span title="Wardens played">{plural(pl.wardensPlayed, "warden")}</span>
                   </div>
                   <div className="badges">
                     {state.longestRoad === p && <span className="badge">Longest Causeway +2</span>}
@@ -424,6 +526,9 @@ function OfferPanel({ state, seats, me, dispatch }: { state: GameState; seats: S
           Withdraw offer
         </button>
       )}
+      {!mine && me !== null && t.responses[me] === "pending" && !canAfford(state.players[me].hand, t.get) && (
+        <div className="muted small-note">You don't have the cards they want, so you can only decline.</div>
+      )}
       {!mine && me !== null && t.responses[me] === "pending" && (
         <div className="turn-row">
           <button className="secondary-btn" onClick={() => dispatch({ type: "respondTrade", player: me, accept: false })}>
@@ -438,9 +543,10 @@ function OfferPanel({ state, seats, me, dispatch }: { state: GameState; seats: S
   );
 }
 
-function ModalShell({ title, children, onClose, wide }: { title: string; children: ReactNode; onClose?: () => void; wide?: boolean }) {
+function ModalShell({ title, children, onClose, wide, behind }: { title: string; children: ReactNode; onClose?: () => void; wide?: boolean; behind?: ReactNode }) {
   return (
     <div className="modal-back" onClick={onClose}>
+      {behind}
       <div className={`modal ${wide ? "wide" : ""}`} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
         <div className="modal-head">
           <h2>{title}</h2>
@@ -567,17 +673,40 @@ function OmenModal({ kind, state, me, dispatch, onClose }: { kind: "windfall" | 
 function GameOver({ state, seats, me, onExit, onNewGame }: { state: GameState; seats: SeatInfo[]; me: number | null; onExit: () => void; onNewGame?: () => void }) {
   const ranking = state.players.map((_, p) => p).sort((a, b) => victoryPoints(state, b) - victoryPoints(state, a));
   const w = state.winner!;
+  const sky = (
+    <div className="sky" aria-hidden>
+      {Array.from({ length: 26 }, (_, i) => (
+        <span
+          key={i}
+          className="sky-lantern"
+          style={{
+            left: `${(i * 37) % 100}%`,
+            animationDelay: `${(i * 0.53) % 6}s`,
+            animationDuration: `${7 + ((i * 1.7) % 5)}s`,
+            ["--pc" as string]: i % 3 === 0 ? "#fff4cf" : PLAYER_COLORS[w],
+            ["--s" as string]: `${0.6 + ((i * 0.37) % 0.8)}`
+          }}
+        />
+      ))}
+    </div>
+  );
   return (
-    <ModalShell title={w === me ? "The isles are yours" : `${seats[w].name} wins`}>
+    <ModalShell title={w === me ? "The isles are yours" : `${seats[w].name} wins`} behind={sky}>
       <div className="final">
         {ranking.map((p) => (
           <div key={p} className={`final-row ${p === w ? "winner" : ""}`} style={{ ["--pc" as string]: PLAYER_COLORS[p] }}>
             <span className="seat-dot" />
-            <span className="player-name">{seats[p].name}</span>
-            <span className="muted">
-              {hiddenVictoryPoints(state, p) ? `${hiddenVictoryPoints(state, p)} from Lamplighters · ` : ""}
-              {state.longestRoad === p ? "Longest Causeway · " : ""}
-              {state.nightWatch === p ? "Night Watch · " : ""}
+            <span className="final-name">
+              <b>{seats[p].name}</b>
+              <small>
+                {[
+                  hiddenVictoryPoints(state, p) ? `${hiddenVictoryPoints(state, p)} from Lamplighters` : "",
+                  state.longestRoad === p ? "Longest Causeway" : "",
+                  state.nightWatch === p ? "Night Watch" : ""
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </small>
             </span>
             <span className="vp">
               {victoryPoints(state, p)}

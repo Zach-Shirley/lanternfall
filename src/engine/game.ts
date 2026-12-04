@@ -321,9 +321,20 @@ function isResource(r: unknown): r is Resource {
   return typeof r === "string" && (RESOURCES as readonly string[]).includes(r);
 }
 
+/** Why an action is refused, by the phase the game is in. */
+const PHASE_BLOCK: Record<GameState["phase"], string> = {
+  setup: "Finish placing your setup pieces first",
+  roll: "Roll the dice first",
+  discard: "Waiting for cards to be dropped",
+  fog: "Move the Fog first",
+  crew: "Place your free Causeways first",
+  main: "You've already rolled this turn",
+  over: "The game is over"
+};
+
 function requireTurn(s: GameState, p: number, ...phases: GameState["phase"][]) {
   if (p !== s.current) fail("It's not your turn");
-  if (!phases.includes(s.phase)) fail(`You can't do that now`);
+  if (!phases.includes(s.phase)) fail(PHASE_BLOCK[s.phase]);
 }
 
 function giveSetupResources(s: GameState, p: number, v: number) {

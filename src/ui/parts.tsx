@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { RESOURCE_NAME } from "../engine/terms";
 import { RESOURCES, type Hand, type Resource } from "../engine/types";
 import { TerrainIcon } from "./Board";
@@ -105,5 +106,20 @@ export function HandSummary({ hand }: { hand: Hand }) {
         </span>
       ))}
     </span>
+  );
+}
+
+/** A short message that clears itself after a few seconds (or on tap). */
+export function Toast({ message, onClose }: { message: string; onClose: () => void }) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const t = setTimeout(() => close.current(), 3500);
+    return () => clearTimeout(t);
+  }, [message]);
+  return (
+    <div className="toast" role="status" onClick={onClose}>
+      {message}
+    </div>
   );
 }

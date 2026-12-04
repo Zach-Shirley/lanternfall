@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import type { Action } from "../engine/types";
 import type { SeatInfo } from "../ui/model";
+import { Toast } from "../ui/parts";
 import { Table } from "../ui/Table";
 import { PLAYER_COLORS } from "../ui/theme";
-import { useOnline } from "./useOnline";
+import { lastSession, useOnline } from "./useOnline";
 
 const NAME_KEY = "lanternfall.online.name";
 
@@ -22,6 +23,7 @@ export function OnlineScreen({ onExit }: { onExit: () => void }) {
   }, [name]);
 
   const snap = net.snapshot;
+  const last = snap ? null : lastSession();
   const leave = async () => {
     await net.leave();
     onExit();
@@ -51,11 +53,7 @@ export function OnlineScreen({ onExit }: { onExit: () => void }) {
             </span>
           }
         />
-        {net.error && (
-          <div className="toast" onClick={net.clearError}>
-            {net.error}
-          </div>
-        )}
+        {net.error && <Toast message={net.error} onClose={net.clearError} />}
       </>
     );
   }
@@ -93,8 +91,21 @@ export function OnlineScreen({ onExit }: { onExit: () => void }) {
                 <span className="seat-dot" />
                 <input placeholder="Your name" value={name} maxLength={14} onChange={(e) => setName(e.target.value)} aria-label="Your name" />
               </div>
+              {last && (
+                <button
+                  className="primary-btn wide"
+                  disabled={!net.connected || busy || net.resuming}
+                  onClick={async () => {
+                    setBusy(true);
+                    await net.rejoin();
+                    setBusy(false);
+                  }}
+                >
+                  Rejoin room {last.roomCode}
+                </button>
+              )}
               <button
-                className="primary-btn wide"
+                className={`${last ? "secondary-btn" : "primary-btn"} wide`}
                 disabled={!net.connected || busy || net.resuming}
                 onClick={async () => {
                   setBusy(true);

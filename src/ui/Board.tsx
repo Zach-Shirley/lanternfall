@@ -18,9 +18,15 @@ interface Props {
   /** Tiles that just produced, for the pulse. */
   hitTiles: number[];
   hitKey: number;
+  /** Fly resource sparks from the producing tiles (only just after a roll). */
+  sparks?: boolean;
   onVertex?: (v: number) => void;
   onEdge?: (e: number) => void;
   onTile?: (t: number) => void;
+  /** A spot picked on a touch screen, waiting for confirmation. */
+  selected?: { kind: "vertex" | "edge" | "tile"; id: number } | null;
+  /** Bigger hit areas for fingers. */
+  touch?: boolean;
 }
 
 function roundedHex(cx: number, cy: number, radius: number, corner: number): string {
@@ -203,7 +209,7 @@ function HarborBadge({ board, edge, kind }: { board: BoardData; edge: number; ki
   );
 }
 
-function BoardImpl({ state, highlights, hitTiles, hitKey, onVertex, onEdge, onTile }: Props) {
+function BoardImpl({ state, highlights, hitTiles, hitKey, sparks, onVertex, onEdge, onTile, selected, touch }: Props) {
   const { board } = state;
   const hv = useMemo(() => new Set(highlights.vertices ?? []), [highlights.vertices]);
   const he = useMemo(() => new Set(highlights.edges ?? []), [highlights.edges]);
@@ -358,7 +364,7 @@ function BoardImpl({ state, highlights, hitTiles, hitKey, onVertex, onEdge, onTi
           const b = board.vertices[e.b];
           return (
             <g key={id} className="edge-target" onClick={() => onEdge?.(id)}>
-              <line x1={a.x * S} y1={a.y * S} x2={b.x * S} y2={b.y * S} stroke="transparent" strokeWidth={20} />
+              <line x1={a.x * S} y1={a.y * S} x2={b.x * S} y2={b.y * S} stroke="transparent" strokeWidth={touch ? 34 : 20} />
               <line
                 x1={(a.x + (b.x - a.x) * 0.2) * S}
                 y1={(a.y + (b.y - a.y) * 0.2) * S}
@@ -377,18 +383,75 @@ function BoardImpl({ state, highlights, hitTiles, hitKey, onVertex, onEdge, onTi
         )}
       </g>
 
+      <g className="sparks" pointerEvents="none">
+        {sparks && hitTiles.flatMap((tid) => {
+          const tile = board.tiles[tid];
+          if (tile.terrain === "ash") return [];
+          const c = tileCenter(tile.q, tile.r);
+          return tile.vertices.flatMap((v, vi) => {
+            const b = state.buildings[v];
+            if (!b) return [];
+            const vert = board.vertices[v];
+            const dx = (c.x - vert.x) * S;
+            const dy = (c.y - vert.y) * S;
+            return Array.from({ length: b.kind === "beacon" ? 2 : 1 }, (_, k) => (
+              <g key={`${hitKey}-${tid}-${v}-${k}`} transform={`translate(${vert.x * S},${vert.y * S})`}>
+                <circle
+                  r={5}
+                  className="spark"
+                  fill={RESOURCE_COLOR[tile.terrain as keyof typeof RESOURCE_COLOR]}
+                  style={{ ["--dx" as string]: `${dx}px`, ["--dy" as string]: `${dy}px`, animationDelay: `${0.15 + vi * 0.06 + k * 0.14}s` }}
+                />
+              </g>
+            ));
+          });
+        })}
+      </g>
+
       <g className="vertex-targets">
         {[...hv].map((id) => {
           const v = board.vertices[id];
           return (
             <g key={id} className="vertex-target" transform={`translate(${v.x * S},${v.y * S})`} onClick={() => onVertex?.(id)}>
-              <circle r={17} fill="transparent" />
-              <circle r={8.5} className="vertex-hint" />
+              <circle r={touch ? 26 : 17} fill="transparent" />
+              <circle r={touch ? 10 : 8.5} className="vertex-hint" />
             </g>
           );
         })}
       </g>
+
+      {selected && <SelectionMark board={board} sel={selected} tilePath={selected.kind === "tile" ? tilePaths[selected.id]?.d : undefined} />}
     </svg>
+  );
+}
+
+function SelectionMark({ board, sel, tilePath }: { board: BoardData; sel: { kind: "vertex" | "edge" | "tile"; id: number }; tilePath?: string }) {
+  if (sel.kind === "tile" && tilePath) {
+    return <path d={tilePath} className="sel-mark sel-tile" fill="rgba(255,244,207,0.12)" stroke="#fff4cf" strokeWidth={5} pointerEvents="none" />;
+  }
+  if (sel.kind === "edge") {
+    const e = board.edges[sel.id];
+    const a = board.vertices[e.a];
+    const b = board.vertices[e.b];
+    return (
+      <line
+        x1={(a.x + (b.x - a.x) * 0.16) * S}
+        y1={(a.y + (b.y - a.y) * 0.16) * S}
+        x2={(b.x + (a.x - b.x) * 0.16) * S}
+        y2={(b.y + (a.y - b.y) * 0.16) * S}
+        className="sel-mark"
+        stroke="#fff4cf"
+        strokeWidth={10}
+        strokeLinecap="round"
+        pointerEvents="none"
+      />
+    );
+  }
+  const v = board.vertices[sel.id];
+  return (
+    <g transform={`translate(${v.x * S},${v.y * S})`} pointerEvents="none">
+      <circle r={16} className="sel-mark" fill="rgba(255,244,207,0.35)" stroke="#fff4cf" strokeWidth={3} />
+    </g>
   );
 }
 

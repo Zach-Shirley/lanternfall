@@ -9,6 +9,9 @@ const isLocal = typeof window !== "undefined" && ["localhost", "127.0.0.1"].incl
 export const SERVER_URL: string = import.meta.env.VITE_SERVER_URL ?? (isLocal ? "http://127.0.0.1:4311" : PRODUCTION_SERVER_URL);
 
 const SESSION_KEY = "lanternfall.online.session";
+// The last room this browser sat in, kept across closed tabs. Never resumed on its own (two tabs
+// can be two players); the online screen offers a Rejoin button instead.
+const LAST_KEY = "lanternfall.online.last";
 
 type LanternSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -24,10 +27,29 @@ export function storedSession(): PlayerSession | null {
   }
 }
 
+export function lastSession(): PlayerSession | null {
+  try {
+    const raw = localStorage.getItem(LAST_KEY);
+    return raw ? (JSON.parse(raw) as PlayerSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+function forgetLast(code?: string) {
+  try {
+    if (!code || lastSession()?.roomCode === code) localStorage.removeItem(LAST_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 function save(_key: string, session: PlayerSession | null) {
   try {
-    if (session) sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-    else sessionStorage.removeItem(SESSION_KEY);
+    if (session) {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      localStorage.setItem(LAST_KEY, JSON.stringify(session));
+    } else sessionStorage.removeItem(SESSION_KEY);
   } catch {
     /* storage unavailable: reconnecting after a refresh will not work */
   }
@@ -98,6 +120,7 @@ export function useOnline() {
               save(SESSION_KEY, r.data.session);
             } else {
               save(SESSION_KEY, null);
+              forgetLast(session.roomCode);
               setSnapshot(null);
               setError(r.message);
             }
@@ -110,6 +133,7 @@ export function useOnline() {
       socket.on("room:state", (s) => setSnapshot((prev) => (prev && prev.code === s.code && prev.revision > s.revision ? prev : s)));
       socket.on("room:closed", (reason) => {
         save(SESSION_KEY, null);
+        forgetLast();
         setSnapshot(null);
         setError(reason);
       });
@@ -154,6 +178,12 @@ export function useOnline() {
     retry: () => setAttempt((n) => n + 1),
     create: async (name: string, settings: RoomSettings) => enter(await call<RoomConnection>("room:create", { name, settings })),
     join: async (code: string, name: string) => enter(await call<RoomConnection>("room:join", { code, name })),
+    rejoin: async () => {
+      const last = lastSession();
+      if (!last) return;
+      const r = enter(await call<RoomConnection>("room:resume", last));
+      if (!r.ok) forgetLast(last.roomCode);
+    },
     settings: (settings: Partial<RoomSettings>) => call("room:settings", settings),
     start: () => call("room:start"),
     act: (action: Action) => call("room:act", action),
@@ -161,6 +191,7 @@ export function useOnline() {
     leave: async () => {
       await call("room:leave");
       save(SESSION_KEY, null);
+      forgetLast();
       setSnapshot(null);
     }
   };

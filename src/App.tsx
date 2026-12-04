@@ -3,6 +3,8 @@ import type { BotLevel } from "./bots/bot";
 import type { GameState } from "./engine/types";
 import type { SeatInfo } from "./ui/model";
 import { OnlineScreen } from "./net/OnlineScreen";
+import { lastSession, storedSession } from "./net/useOnline";
+import { Toast } from "./ui/parts";
 import { RulesModal, Table } from "./ui/Table";
 import { PLAYER_COLORS } from "./ui/theme";
 import { clearLocalGame, savedLocalGame, useLocalGame, type LocalConfig } from "./ui/useLocalGame";
@@ -54,11 +56,7 @@ function LocalGame({ config, state, onExit, onNewGame }: { config: LocalConfig; 
   return (
     <>
       <Table state={g.state} seats={g.seats} me={g.me} dispatch={g.dispatch} onExit={onExit} onNewGame={onNewGame} />
-      {g.error && (
-        <div className="toast" onClick={g.clearError}>
-          {g.error}
-        </div>
-      )}
+      {g.error && <Toast message={g.error} onClose={g.clearError} />}
       {g.handoffTo !== null && (
         <div className="modal-back handoff">
           <div className="modal">
@@ -88,6 +86,7 @@ function Menu({
   const [seats, setSeats] = useState<SeatInfo[]>(defaultSeats);
   const [fast, setFast] = useState(false);
   const [rules, setRules] = useState(false);
+  const [onlineRoom] = useState(() => (storedSession() ?? lastSession())?.roomCode ?? null);
   const saved = savedLocalGame();
 
   const update = (i: number, patch: Partial<SeatInfo>) => setSeats((s) => s.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -167,7 +166,7 @@ function Menu({
         </button>
         <div className="turn-row">
           <button className="secondary-btn" onClick={onOnline}>
-            Play online
+            {onlineRoom ? `Rejoin room ${onlineRoom}` : "Play online"}
           </button>
           <button className="secondary-btn" onClick={() => setRules(true)}>
             How to play

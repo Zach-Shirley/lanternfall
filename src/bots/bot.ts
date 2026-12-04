@@ -4,6 +4,7 @@ import {
   legalBeaconSpots,
   legalLanternSpots,
   legalRoadSpots,
+  publicVictoryPoints,
   roadIsLegal,
   stealTargets,
   tradeRatio,
@@ -132,13 +133,18 @@ function chooseGoal(s: GameState, p: number): Goal {
   const canLantern = pl.lanternsLeft > 0 && legalLanternSpots(s, p).length > 0;
   if (canLantern) options.push({ goal: "lantern", value: 2.4 });
   if (!canLantern && pl.roadsLeft > 0 && pl.lanternsLeft > 0 && roadPlan(s, p)) options.push({ goal: "road", value: 1.3 });
-  if (s.deck.length) options.push({ goal: "omen", value: 0.9 });
+  // Late in the game an Omen (a 1-in-5 Lamplighter, or a Warden toward the Night Watch) is worth more.
+  if (s.deck.length) options.push({ goal: "omen", value: victoryPoints(s, p) >= 8 ? 1.6 : 0.9 });
   if (!options.length) return "omen";
+  // Expected rolls until affordable: each missing card arrives at its production rate, or by trading.
+  const rate = production(s, p);
   let best = options[0];
   let bestScore = -1;
   for (const o of options) {
-    const miss = handSize(missing(pl.hand, goalCost(o.goal)));
-    const score = o.value / (1 + miss);
+    const miss = missing(pl.hand, goalCost(o.goal));
+    let eta = 0;
+    for (const r of RESOURCES) if (miss[r] > 0) eta += miss[r] / ((s.playerCount * rate[r]) / 36 + 0.25);
+    const score = o.value / (1 + eta);
     if (score > bestScore) {
       best = o;
       bestScore = score;
@@ -160,7 +166,7 @@ function leader(s: GameState, except: number): number {
   let bestVp = -1;
   for (let p = 0; p < s.playerCount; p++) {
     if (p === except) continue;
-    const vp = victoryPoints(s, p) + handSize(s.players[p].hand) * 0.05;
+    const vp = publicVictoryPoints(s, p) + handSize(s.players[p].hand) * 0.05;
     if (vp > bestVp) {
       best = p;
       bestVp = vp;
@@ -191,7 +197,7 @@ function fogMove(s: GameState, p: number): Action {
   let victim: number | null = null;
   if (targets.length) {
     victim = targets.reduce((a, b) =>
-      victoryPoints(s, b) * 2 + handSize(s.players[b].hand) > victoryPoints(s, a) * 2 + handSize(s.players[a].hand) ? b : a
+      publicVictoryPoints(s, b) * 2 + handSize(s.players[b].hand) > publicVictoryPoints(s, a) * 2 + handSize(s.players[a].hand) ? b : a
     );
   }
   return { type: "moveFog", player: p, tile: best.tile, victim };
@@ -222,17 +228,26 @@ function discard(s: GameState, p: number): Action {
 
 function respond(s: GameState, p: number, level: BotLevel): Action {
   const t = s.trade!;
+  const no: Action = { type: "respondTrade", player: p, accept: false };
   const hand = s.players[p].hand;
-  if (!canAfford(hand, t.get)) return { type: "respondTrade", player: p, accept: false };
-  if (victoryPoints(s, t.from) >= 8) return { type: "respondTrade", player: p, accept: false };
+  if (!canAfford(hand, t.get)) return no;
+  const theirVp = publicVictoryPoints(s, t.from);
+  if (theirVp >= 8) return no;
   if (level === "easy") return { type: "respondTrade", player: p, accept: Math.random() < 0.35 };
+  // Enough haggling: a player fishing with offer after offer gets nothing more this turn.
+  if (s.offersThisTurn > 3) return no;
   const goal = chooseGoal(s, p);
   const spare = surplus(hand, goal);
   const need = missing(hand, goalCost(goal));
   const givesOnlySpare = RESOURCES.every((r) => t.get[r] <= spare[r]);
   const getsNeeded = RESOURCES.some((r) => t.give[r] > 0 && need[r] > 0);
-  const fair = handSize(t.give) >= handSize(t.get);
-  return { type: "respondTrade", player: p, accept: givesOnlySpare && getsNeeded && fair };
+  if (!givesOnlySpare || !getsNeeded) return no;
+  // Against anyone clearly ahead (2+ visible Glow, or 7+), only a swap in our favour.
+  const myVp = victoryPoints(s, p);
+  const ahead = theirVp >= myVp + 2 || theirVp >= 7;
+  const gain = handSize(t.give) - handSize(t.get);
+  if (ahead && gain < 1) return no;
+  return { type: "respondTrade", player: p, accept: gain >= 0 };
 }
 
 function setupMove(s: GameState, p: number, level: BotLevel): Action {
@@ -292,7 +307,9 @@ function mainMove(s: GameState, p: number, level: BotLevel): Action {
       const onMe = s.board.tiles[s.fogTile].vertices.some((v) => s.buildings[v]?.owner === p);
       const holder = s.nightWatch;
       const chase = pl.wardensPlayed >= 2 && (holder === null || (holder !== p && s.players[holder].wardensPlayed <= pl.wardensPlayed));
-      if (onMe || chase) return { type: "playOmen", player: p, omen: "warden" };
+      // A Warden is never wasted: it moves the Fog onto a rival, steals, and counts toward the Night Watch.
+      const worthIt = level === "normal" && s.board.tiles.some((t) => t.id !== s.fogTile && stealTargets(s, t.id, p).length > 0);
+      if (onMe || chase || worthIt) return { type: "playOmen", player: p, omen: "warden" };
     }
   }
 
@@ -314,7 +331,8 @@ function mainMove(s: GameState, p: number, level: BotLevel): Action {
       if (plan) return { type: "build", player: p, kind: "road", at: plan.edge };
     }
   }
-  if (s.deck.length && canAfford(hand, COSTS.omen) && (goal === "omen" || handSize(hand) >= 7)) {
+  const spareForOmen = RESOURCES.every((r) => surplus(hand, goal)[r] >= COSTS.omen[r]);
+  if (s.deck.length && canAfford(hand, COSTS.omen) && (goal === "omen" || (handSize(hand) >= 7 && spareForOmen))) {
     return { type: "buyOmen", player: p };
   }
 
@@ -326,7 +344,9 @@ function mainMove(s: GameState, p: number, level: BotLevel): Action {
     const give = RESOURCES.filter((g) => g !== r && spare[g] >= tradeRatio(s, p, g)).sort((a, b) => spare[b] - spare[a])[0];
     if (give) return { type: "bankTrade", player: p, give, get: r };
   }
-  if (level === "normal" && s.offersThisTurn < 1 && handSize(need) > 0 && handSize(need) <= 2) {
+  // Offer a swap only when one or two cards short, and only if the others hold enough cards to plausibly have it.
+  const othersCards = s.players.reduce((n, pl2, i) => (i === p ? n : n + handSize(pl2.hand)), 0);
+  if (level === "normal" && s.offersThisTurn < 1 && handSize(need) > 0 && handSize(need) <= 2 && othersCards >= 3) {
     const want = RESOURCES.find((r) => need[r] > 0)!;
     const give = RESOURCES.filter((g) => spare[g] > 0 && g !== want).sort((a, b) => spare[b] - spare[a])[0];
     if (give) {
@@ -336,6 +356,13 @@ function mainMove(s: GameState, p: number, level: BotLevel): Action {
       ask[want] = 1;
       return { type: "offerTrade", player: p, give: offer, get: ask };
     }
+  }
+  // Holding more than 7 cards invites the Fog: trade the biggest pile down toward the goal.
+  if (level === "normal" && handSize(hand) > 7) {
+    const pile = RESOURCES.reduce((a, b) => (hand[b] > hand[a] ? b : a));
+    const ratio = tradeRatio(s, p, pile);
+    const want = RESOURCES.filter((r) => r !== pile && s.bank[r] > 0).sort((a, b) => need[b] - need[a] || hand[a] - hand[b])[0];
+    if (hand[pile] >= ratio && want) return { type: "bankTrade", player: p, give: pile, get: want };
   }
   // Too many cards and nothing to do: dump into an Omen or a road to dodge the Fog.
   if (handSize(hand) > 7 && pl.roadsLeft > 0 && canAfford(hand, COSTS.road)) {

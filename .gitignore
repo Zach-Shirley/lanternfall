@@ -10,3 +10,6 @@ Hex Settlers.md
 
 .vercel
 .env*
+tmp-check/
+tmp-video/
+tmp-playtest/
