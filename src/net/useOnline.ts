@@ -3,7 +3,7 @@ import { io, type Socket } from "socket.io-client";
 import type { Action } from "../engine/types";
 import type { AckResult, ClientToServerEvents, PlayerSession, RoomConnection, RoomSettings, RoomSnapshot, ServerToClientEvents } from "./protocol";
 
-export const PRODUCTION_SERVER_URL = "https://lanternfall-server.onrender.com";
+export const PRODUCTION_SERVER_URL = "https://lanternfall-server-rncg.onrender.com";
 
 const isLocal = typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(window.location.hostname);
 export const SERVER_URL: string = import.meta.env.VITE_SERVER_URL ?? (isLocal ? "http://127.0.0.1:4311" : PRODUCTION_SERVER_URL);

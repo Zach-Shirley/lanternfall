@@ -44,7 +44,7 @@ Several humans can share one screen. Between turns a "Pass to …" screen keeps 
 
 The host creates a room, chooses 2 to 4 seats and the bot level, and shares a five-letter code. Bots fill empty seats when the game starts. Every action is checked by the server, which runs the same rules engine as the browser, and each player is sent only their own cards: other hands arrive as counts, and the Omen deck order and dice seed are hidden. A dropped player has 45 seconds to come back before a bot takes the seat, and they can reclaim it afterwards. A player who stalls for 2 minutes has one move made for them.
 
-Server: `server/server.ts` (Socket.IO), deployed as a free Render web service (`render.yaml`, `/health`).
+Server: `server/server.ts` (Socket.IO), deployed as a free Render web service at https://lanternfall-server-rncg.onrender.com (`render.yaml`, health check at `/health`).
 
 ## Running it locally
 
