@@ -281,7 +281,8 @@ function updateLargestArmy(s: GameState, p: number) {
 }
 
 function checkWin(s: GameState) {
-  if (s.phase === "setup" || s.phase === "over") return;
+  // You can only win on your own turn; points from extra building count once your turn starts.
+  if (s.phase === "setup" || s.phase === "over" || s.phase === "extraBuild") return;
   if (victoryPoints(s, s.current) >= VP_TO_WIN) {
     s.winner = s.current;
     s.phase = "over";
@@ -346,6 +347,7 @@ const PHASE_BLOCK: Record<GameState["phase"], string> = {
   discard: "Waiting for cards to be dropped",
   robber: "Move the robber first",
   roadBuilding: "Place your free Roads first",
+  extraBuild: "Only building and development cards between turns",
   main: "You've already rolled this turn",
   over: "The game is over"
 };
@@ -353,6 +355,40 @@ const PHASE_BLOCK: Record<GameState["phase"], string> = {
 function requireTurn(s: GameState, p: number, ...phases: GameState["phase"][]) {
   if (p !== s.current) fail("It's not your turn");
   if (!phases.includes(s.phase)) fail(PHASE_BLOCK[s.phase]);
+}
+
+/** Whether player q could build anything or buy a development card right now. */
+export function canBuildAnything(s: GameState, q: number): boolean {
+  const pl = s.players[q];
+  const h = pl.hand;
+  return (
+    (pl.roadsLeft > 0 && canAfford(h, COSTS.road) && legalRoadSpots(s, q).length > 0) ||
+    (pl.settlementsLeft > 0 && canAfford(h, COSTS.settlement) && legalSettlementSpots(s, q).length > 0) ||
+    (pl.citiesLeft > 0 && canAfford(h, COSTS.city) && legalCitySpots(s, q).length > 0) ||
+    (s.deck.length > 0 && canAfford(h, COSTS.dev))
+  );
+}
+
+/**
+ * After a turn (5-6 players): hand the extra building phase to the next player in order who could build,
+ * skipping those who can't; once everyone has had the chance, the next player's turn starts.
+ */
+function nextBuilderOrTurn(s: GameState) {
+  const from = s.extraBuildFrom ?? null;
+  if (from !== null) {
+    for (let q = (s.current + 1) % s.playerCount; q !== from; q = (q + 1) % s.playerCount) {
+      if (canBuildAnything(s, q)) {
+        s.current = q;
+        s.phase = "extraBuild";
+        return;
+      }
+    }
+  }
+  s.current = ((from ?? s.current) + 1) % s.playerCount;
+  s.extraBuildFrom = null;
+  s.dice = null;
+  s.turn++;
+  s.phase = "roll";
 }
 
 function giveSetupResources(s: GameState, p: number, v: number) {
@@ -421,7 +457,7 @@ function applyBuild(s: GameState, a: Extract<Action, { type: "build" }>) {
     return;
   }
 
-  requireTurn(s, p, "main");
+  requireTurn(s, p, "main", "extraBuild");
   if (a.kind === "road") {
     if (pl.roadsLeft <= 0) fail("No Roads left");
     if (!roadIsLegal(s, a.at, p)) fail("A Road must connect to your network");
@@ -529,7 +565,7 @@ function step(s: GameState, a: Action) {
     }
 
     case "buyDev": {
-      requireTurn(s, p, "main");
+      requireTurn(s, p, "main", "extraBuild");
       if (s.deck.length === 0) fail("No development cards left");
       pay(s, p, COSTS.dev);
       const card = s.deck.pop()!;
@@ -660,16 +696,17 @@ function step(s: GameState, a: Action) {
     }
 
     case "endTurn": {
-      requireTurn(s, p, "main");
+      requireTurn(s, p, "main", "extraBuild");
+      // Cards bought now become playable from the player's next turn.
       pl.devCards.push(...pl.newDevCards);
       pl.newDevCards = [];
-      s.trade = null;
-      s.dice = null;
-      s.devPlayedThisTurn = false;
-      s.offersThisTurn = 0;
-      s.current = (s.current + 1) % s.playerCount;
-      s.turn++;
-      s.phase = "roll";
+      if (s.phase === "main") {
+        s.trade = null;
+        s.devPlayedThisTurn = false;
+        s.offersThisTurn = 0;
+        s.extraBuildFrom = s.playerCount >= 5 ? s.current : null;
+      }
+      nextBuilderOrTurn(s);
       break;
     }
 

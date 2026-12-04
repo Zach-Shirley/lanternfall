@@ -95,7 +95,7 @@ export function useLocalGame(initial: { config: LocalConfig; state?: GameState }
           if (r.ok) return r.state;
           // A bot should never be refused; if it is, end its turn rather than stall.
           console.warn("bot refused", a, r.error);
-          const fallback = s.phase === "main" && s.current === p ? apply(s, { type: "endTurn", player: p }) : null;
+          const fallback = (s.phase === "main" || s.phase === "extraBuild") && s.current === p ? apply(s, { type: "endTurn", player: p }) : null;
           return fallback?.ok ? fallback.state : s;
         });
       }, base * config.pace);

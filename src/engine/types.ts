@@ -66,7 +66,8 @@ export interface Player {
   citiesLeft: number;
 }
 
-export type Phase = "setup" | "roll" | "discard" | "robber" | "main" | "roadBuilding" | "over";
+/** "extraBuild": 5-6 players only. After each turn the others, in order, may build or buy a development card. */
+export type Phase = "setup" | "roll" | "discard" | "robber" | "main" | "roadBuilding" | "extraBuild" | "over";
 
 export interface TradeOffer {
   from: number;
@@ -140,6 +141,8 @@ export interface GameState {
   seq: number;
   /** Player trade offers made this turn (bots use it to stop pestering). */
   offersThisTurn: number;
+  /** During the extra building phase: whose turn it follows (current is the player building). */
+  extraBuildFrom?: number | null;
   stats: GameStats;
 }
 

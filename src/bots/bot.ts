@@ -295,7 +295,8 @@ function setupMove(s: GameState, p: number, level: BotLevel): Action {
   return { type: "build", player: p, kind: "road", at: best };
 }
 
-function mainMove(s: GameState, p: number, level: BotLevel): Action {
+/** buildOnly: the extra building phase between turns (no trading, no playing development cards). */
+function mainMove(s: GameState, p: number, level: BotLevel, buildOnly = false): Action {
   const pl = s.players[p];
   const hand = pl.hand;
 
@@ -307,7 +308,7 @@ function mainMove(s: GameState, p: number, level: BotLevel): Action {
   }
 
   // Development cards.
-  if (!s.devPlayedThisTurn) {
+  if (!buildOnly && !s.devPlayedThisTurn) {
     const goal = chooseGoal(s, p);
     const need = missing(hand, goalCost(goal));
     if (pl.devCards.includes("yearOfPlenty") && handSize(need) > 0) {
@@ -355,6 +356,8 @@ function mainMove(s: GameState, p: number, level: BotLevel): Action {
   if (s.deck.length && canAfford(hand, COSTS.dev) && (goal === "dev" || (handSize(hand) >= 7 && spareForDev))) {
     return { type: "buyDev", player: p };
   }
+
+  if (buildOnly) return { type: "endTurn", player: p };
 
   // Trade toward the goal.
   const need = missing(hand, goalCost(goal));
@@ -415,6 +418,8 @@ export function botAction(s: GameState, p: number, level: BotLevel = "normal"): 
       const any = legalRoadSpots(s, p)[0];
       return any !== undefined ? { type: "build", player: p, kind: "road", at: any } : { type: "endRoadBuilding", player: p };
     }
+    case "extraBuild":
+      return s.current === p ? mainMove(s, p, level, true) : null;
     case "main": {
       if (s.trade && s.trade.from !== p) {
         if (s.trade.responses[p] === "pending") return respond(s, p, level);

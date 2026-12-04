@@ -79,6 +79,8 @@ export function statusText(state: GameState, seats: SeatInfo[], me: number | nul
       return mine ? "Move the robber to a new tile" : `${name(cur)} is moving the robber`;
     case "roadBuilding":
       return mine ? `Lay ${state.freeRoadsLeft} free Road${state.freeRoadsLeft === 1 ? "" : "s"}` : `${name(cur)} is placing free Roads`;
+    case "extraBuild":
+      return mine ? "Extra building: build or buy a card before the next turn, then tap Done" : `${name(cur)} may build before the next turn`;
     case "main":
       if (state.trade && me !== null && state.trade.from !== me && state.trade.responses[me] === "pending") return `${name(state.trade.from)} offers a trade`;
       return mine ? "Build, trade, or end your turn" : `${name(cur)}'s turn`;
@@ -121,7 +123,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
     const builtCount = (s: GameState) => s.buildings.filter(Boolean).length + s.buildings.filter((b) => b?.kind === "city").length;
     if (builtCount(state) > builtCount(p)) sfx.light();
     else if (state.roads.filter((r) => r !== null).length > p.roads.filter((r) => r !== null).length) sfx.build();
-    if (p.current !== state.current && state.current === me && state.phase === "roll") sfx.turn();
+    if (p.current !== state.current && state.current === me && (state.phase === "roll" || state.phase === "extraBuild")) sfx.turn();
     if (state.phase === "over" && p.phase !== "over") sfx.win();
   }, [state, me]);
 
@@ -134,7 +136,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
     if (!myTurn) return {};
     if (s.phase === "roadBuilding") return { edges: legalRoadSpots(s, me) };
     if (s.phase === "robber") return { tiles: s.board.tiles.filter((t) => t.id !== s.robberTile).map((t) => t.id) };
-    if (s.phase === "main") {
+    if (s.phase === "main" || s.phase === "extraBuild") {
       if (mode === "road") return { edges: legalRoadSpots(s, me) };
       if (mode === "settlement") return { vertices: legalSettlementSpots(s, me) };
       if (mode === "city") return { vertices: legalCitySpots(s, me) };
@@ -206,7 +208,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
   const doEdge = (e: number) => {
     if (me === null) return;
     dispatch({ type: "build", player: me, kind: "road", at: e });
-    if (state.phase === "main") setMode(null);
+    if (state.phase === "main" || state.phase === "extraBuild") setMode(null);
   };
   const doTile = (t: number) => {
     if (me === null) return;
@@ -215,8 +217,9 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
     else setVictimPick({ tile: t, targets });
   };
 
+  const buildPhase = state.phase === "main" || state.phase === "extraBuild";
   const canBuild = (kind: "road" | "settlement" | "city") => {
-    if (!myTurn || state.phase !== "main" || !meP || me === null) return false;
+    if (!myTurn || !buildPhase || !meP || me === null) return false;
     if (!canAfford(meP.hand, COSTS[kind])) return false;
     if (kind === "road") return meP.roadsLeft > 0 && legalRoadSpots(state, me).length > 0;
     if (kind === "settlement") return meP.settlementsLeft > 0 && legalSettlementSpots(state, me).length > 0;
@@ -461,7 +464,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
               ))}
               <button
                 className="build-btn"
-                disabled={!myTurn || state.phase !== "main" || !meP || !canAfford(meP.hand, COSTS.dev) || state.deck.length === 0}
+                disabled={!myTurn || !buildPhase || !meP || !canAfford(meP.hand, COSTS.dev) || state.deck.length === 0}
                 onClick={() => me !== null && dispatch({ type: "buyDev", player: me })}
               >
                 <span className="build-label">Dev card ({state.deck.length})</span>
@@ -472,8 +475,8 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
               <button className="secondary-btn" disabled={!myTurn || state.phase !== "main" || !!state.trade} onClick={() => setModal("trade")}>
                 Trade
               </button>
-              <button className="primary-btn" disabled={!myTurn || state.phase !== "main"} onClick={() => me !== null && dispatch({ type: "endTurn", player: me })}>
-                End turn
+              <button className="primary-btn" disabled={!myTurn || !buildPhase} onClick={() => me !== null && dispatch({ type: "endTurn", player: me })}>
+                {state.phase === "extraBuild" ? "Done" : "End turn"}
               </button>
             </div>
             {mode && <div className="hint">Tap a highlighted spot on the board. Tap the button again to cancel.</div>}

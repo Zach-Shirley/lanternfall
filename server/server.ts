@@ -411,7 +411,7 @@ export function createLanternServer(httpServer: HttpServer = createHealthServer(
     if (r.ok) room.game = r.state;
     else {
       process.stderr.write(`bot move refused: ${action.type} ${r.error}\n`);
-      const fb = room.game.phase === "main" ? apply(room.game, { type: "endTurn", player: room.game.current }) : null;
+      const fb = room.game.phase === "main" || room.game.phase === "extraBuild" ? apply(room.game, { type: "endTurn", player: room.game.current }) : null;
       if (fb?.ok) room.game = fb.state;
       else return;
     }
