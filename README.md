@@ -6,7 +6,7 @@ You can play against bots, with friends passing one screen, or online with frien
 
 **Status: playable, first release (v0.1, December 2026).** The full base rules work, along with bots, hot-seat play and online rooms. Scripted tests and an AI browser play-test have played it; real groups of people and real phones haven't yet.
 
-**Play it:** https://lanternfall.vercel.app
+**Play it:** https://lanternfall-seven.vercel.app
 
 Online rooms use a free server that sleeps when nobody is playing. The first connection can take up to a minute, and the game says so while it waits. Bot and hot-seat games need no server and work offline once installed.
 
