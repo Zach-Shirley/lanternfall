@@ -78,7 +78,8 @@ export function newGame({ names, seed }: NewGameOptions): GameState {
     rng: rng.state,
     log: [{ turn: 0, player: null, text: "The fog settles over the isles. Place your first Lantern." }],
     lastProduction: null,
-    seq: 0
+    seq: 0,
+    offersThisTurn: 0
   };
 }
 
@@ -573,6 +574,7 @@ function step(s: GameState, a: Action) {
         get: { ...a.get },
         responses: s.players.map((_, i) => (i === p ? "self" : "pending"))
       };
+      s.offersThisTurn++;
       break;
     }
 
@@ -622,6 +624,7 @@ function step(s: GameState, a: Action) {
       s.trade = null;
       s.dice = null;
       s.omenPlayedThisTurn = false;
+      s.offersThisTurn = 0;
       s.current = (s.current + 1) % s.playerCount;
       s.turn++;
       s.phase = "roll";

@@ -113,6 +113,8 @@ export interface GameState {
   lastProduction: Production | null;
   /** Increments on every successful action, for UI animations and network revisions. */
   seq: number;
+  /** Player trade offers made this turn (bots use it to stop pestering). */
+  offersThisTurn: number;
 }
 
 export type Action =
