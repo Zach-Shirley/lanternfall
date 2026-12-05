@@ -182,9 +182,10 @@ function Piece({ b, x, y }: { b: Building; x: number; y: number }) {
   );
 }
 
-function Robber({ x, y }: { x: number; y: number }) {
+function Robber({ x, y, hopKey }: { x: number; y: number; hopKey: number }) {
   return (
     <g style={{ transform: `translate(${x}px,${y}px)` }} className="robber" pointerEvents="none">
+      <g key={hopKey} className="robber-hop">
       <ellipse cy={14} rx={11} ry={3.5} fill="rgba(0,0,0,0.3)" />
       <path
         d="M-9 14 Q-10 8 -6 6 Q-9 2 -7 -4 Q-5 -8 -4 -9 A6.5 6.5 0 1 1 4 -9 Q5 -8 7 -4 Q9 2 6 6 Q10 8 9 14 Z"
@@ -194,6 +195,7 @@ function Robber({ x, y }: { x: number; y: number }) {
         strokeLinejoin="round"
       />
       <path d="M-3 -16 Q-1 -18 1 -17" stroke="rgba(255,255,255,0.35)" strokeWidth={1.4} fill="none" strokeLinecap="round" />
+      </g>
       <title>The robber</title>
     </g>
   );
@@ -318,7 +320,7 @@ function BoardImpl({ state, highlights, hitTiles, hitKey, sparks, onVertex, onEd
         })}
       </g>
 
-      <Robber x={robberC.x * S} y={robberC.y * S + 6} />
+      <Robber x={robberC.x * S} y={robberC.y * S + 6} hopKey={state.robberTile} />
 
       <g className="roads">
         {board.edges.map((e) => {
@@ -362,7 +364,7 @@ function BoardImpl({ state, highlights, hitTiles, hitKey, sparks, onVertex, onEd
 
       <g className="pieces">
         {state.buildings.map((b, v) =>
-          b ? <Piece key={v} b={b} x={board.vertices[v].x * S} y={board.vertices[v].y * S} /> : null
+          b ? <Piece key={`${v}-${b.kind}`} b={b} x={board.vertices[v].x * S} y={board.vertices[v].y * S} /> : null
         )}
       </g>
 

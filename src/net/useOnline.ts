@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import type { Action } from "../engine/types";
-import type { AckResult, ClientToServerEvents, PlayerSession, RoomConnection, RoomSettings, RoomSnapshot, ServerToClientEvents } from "./protocol";
+import type { AckResult, ClientToServerEvents, PlayerSession, RoomConnection, RoomSettings, RoomSnapshot, SettingsPatch, ServerToClientEvents } from "./protocol";
 
 export const PRODUCTION_SERVER_URL = "https://lanternfall-server-rncg.onrender.com";
 
@@ -184,7 +184,7 @@ export function useOnline() {
       const r = enter(await call<RoomConnection>("room:resume", last));
       if (!r.ok) forgetLast(last.roomCode);
     },
-    settings: (settings: Partial<RoomSettings>) => call("room:settings", settings),
+    settings: (settings: SettingsPatch) => call("room:settings", settings),
     start: () => call("room:start"),
     act: (action: Action) => call("room:act", action),
     rematch: () => call("room:rematch"),

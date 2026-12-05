@@ -27,6 +27,9 @@ export interface RoomSettings {
   options: GameOptions;
 }
 
+/** What a client sends to change settings: any subset, options included (the server merges and clamps). */
+export type SettingsPatch = Partial<Omit<RoomSettings, "options">> & { options?: Partial<GameOptions> };
+
 export interface RoomSnapshot {
   code: string;
   stage: "lobby" | "playing";
@@ -47,10 +50,10 @@ export type AckResult<T> = { ok: true; data: T } | { ok: false; message: string 
 export type Ack<T> = (result: AckResult<T>) => void;
 
 export interface ClientToServerEvents {
-  "room:create": (payload: { name: string; settings: Partial<RoomSettings> }, ack: Ack<RoomConnection>) => void;
+  "room:create": (payload: { name: string; settings: SettingsPatch }, ack: Ack<RoomConnection>) => void;
   "room:join": (payload: { code: string; name: string }, ack: Ack<RoomConnection>) => void;
   "room:resume": (session: PlayerSession, ack: Ack<RoomConnection>) => void;
-  "room:settings": (settings: Partial<RoomSettings>, ack: Ack<null>) => void;
+  "room:settings": (settings: SettingsPatch, ack: Ack<null>) => void;
   "room:start": (ack: Ack<null>) => void;
   /** Any game action; the server fills in the player from the seat. */
   "room:act": (action: Action, ack: Ack<null>) => void;
@@ -79,7 +82,7 @@ export function normalizeCode(code: unknown): string {
   return typeof code === "string" ? code.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5) : "";
 }
 
-export function normalizeSettings(s: Partial<RoomSettings> | undefined, base: RoomSettings = { seats: 4, level: "normal", options: DEFAULT_OPTIONS }): RoomSettings {
+export function normalizeSettings(s: SettingsPatch | undefined, base: RoomSettings = { seats: 4, level: "normal", options: DEFAULT_OPTIONS }): RoomSettings {
   const seats = Number.isInteger(s?.seats) && s!.seats! >= 2 && s!.seats! <= 6 ? s!.seats! : base.seats;
   const level = s?.level === "easy" || s?.level === "normal" ? s.level : base.level;
   // Options arrive as a partial patch from the host; merge onto the room's current ones, then clamp.

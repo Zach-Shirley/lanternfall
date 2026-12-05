@@ -172,7 +172,7 @@ function Lobby({ net, onLeave }: { net: ReturnType<typeof useOnline>; onLeave: (
         <OptionsPicker
           options={snap.settings.options ?? DEFAULT_OPTIONS}
           disabled={!host}
-          onChange={(patch) => void net.settings({ options: { ...(snap.settings.options ?? DEFAULT_OPTIONS), ...patch } })}
+          onChange={(patch) => void net.settings({ options: patch })}
         />
         {snap.seats.map((s, i) => (
           <div key={i} className="seat-row" style={{ ["--pc" as string]: PLAYER_COLORS[i] }}>

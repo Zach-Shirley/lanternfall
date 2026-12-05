@@ -367,7 +367,6 @@ input {
 }
 .tile-hit {
   animation: hit 1.4s ease-out forwards;
-  filter: drop-shadow(0 0 10px #ffe7a6);
 }
 @keyframes hit {
   0% {
@@ -1501,7 +1500,33 @@ input {
     transform: scale(0.15);
   }
 }
+.robber-hop {
+  animation: robber-hop 0.7s cubic-bezier(0.3, 0.9, 0.4, 1);
+}
+@keyframes robber-hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-16px);
+  }
+  70% {
+    transform: translateY(2px);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .piece,
+  .robber-hop,
+  .tile-hit,
+  .tile-ring,
+  .vertex-hint,
+  .edge-hint {
+    animation: none !important;
+  }
+  .robber {
+    transition: none !important;
+  }
   .spark,
   .roll-pop,
   .confetti,
