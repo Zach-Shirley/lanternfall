@@ -146,20 +146,31 @@ function harborEdges(board: Board, count: number, rng: Rng, size: BoardSize): nu
   throw new Error("could not place harbors");
 }
 
-export function generateBoard(rng: Rng, size: BoardSize = "standard"): Board {
+export function generateBoard(rng: Rng, size: BoardSize = "standard", balanced = false): Board {
   const board = buildGeometry(size);
   const bags = BAGS[size];
-  const terrains = rng.shuffle([...bags.terrain]);
+  const sameTerrainTouch = () =>
+    board.tiles.some((a) => a.terrain !== "desert" && board.tiles.some((b) => a.id < b.id && a.terrain === b.terrain && tilesAreAdjacent(a, b)));
+  let terrains = rng.shuffle([...bags.terrain]);
   board.tiles.forEach((t, i) => (t.terrain = terrains[i]));
+  // Balanced maps: reshuffle (bounded) until no two tiles of one terrain touch; keep the last deal if none is found.
+  for (let attempt = 0; balanced && attempt < 2000 && sameTerrainTouch(); attempt++) {
+    terrains = rng.shuffle([...bags.terrain]);
+    board.tiles.forEach((t, i) => (t.terrain = terrains[i]));
+  }
 
   const land = board.tiles.filter((t) => t.terrain !== "desert");
-  // Shuffle numbers until no two red numbers (6 and 8) touch.
-  for (let attempt = 0; attempt < 3000; attempt++) {
+  const hotCorner = () => board.vertices.some((v) => v.tiles.reduce((n, id) => n + pips(board.tiles[id].number), 0) > 12);
+  // Shuffle numbers until no two red numbers (6 and 8) touch; balanced maps also cap every corner at 12 pips.
+  // If the strict rule can't be met in 3000 tries, relax the corner cap (the 6/8 rule is kept as before).
+  for (let attempt = 0; attempt < 6000; attempt++) {
     const numbers = rng.shuffle([...bags.numbers]);
     land.forEach((t, i) => (t.number = numbers[i]));
     const red = land.filter((t) => t.number === 6 || t.number === 8);
     const clash = red.some((a) => red.some((b) => a !== b && tilesAreAdjacent(a, b)));
-    if (!clash) break;
+    if (clash) continue;
+    if (balanced && attempt < 3000 && hotCorner()) continue;
+    break;
   }
 
   const kinds = rng.shuffle([...bags.harbors]);

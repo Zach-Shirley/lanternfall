@@ -164,6 +164,19 @@ export function OptionsPicker({ options, onChange, disabled }: { options: GameOp
           </button>
         </div>
       </div>
+      <div className="setup-row">
+        <span className="setup-label" title="Same-terrain tiles never touch and no corner is worth more than 12 pips">
+          Map
+        </span>
+        <div className="seg">
+          <button disabled={disabled} className={!options.balancedMap ? "active" : ""} onClick={() => onChange({ balancedMap: false })}>
+            Random
+          </button>
+          <button disabled={disabled} className={options.balancedMap ? "active" : ""} onClick={() => onChange({ balancedMap: true })}>
+            Balanced
+          </button>
+        </div>
+      </div>
     </>
   );
 }
@@ -175,5 +188,6 @@ export function optionsSummary(o: GameOptions | undefined): string {
   if (opt.vpToWin !== DEFAULT_OPTIONS.vpToWin) parts.push(`First to ${opt.vpToWin}`);
   if (opt.friendlyRobber) parts.push("Friendly robber");
   if (opt.balancedDice) parts.push("Balanced dice");
+  if (opt.balancedMap) parts.push("Balanced map");
   return parts.join(" · ");
 }

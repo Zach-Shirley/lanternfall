@@ -54,7 +54,7 @@ export function newGame({ names, seed, options }: NewGameOptions): GameState {
   if (names.length < 2 || names.length > 6) throw new Error("Hex Settlers needs 2 to 6 players");
   const large = names.length >= 5;
   const rng = new Rng(seed);
-  const board = generateBoard(rng, large ? "large" : "standard");
+  const board = generateBoard(rng, large ? "large" : "standard", options?.balancedMap === true);
   const deck = rng.shuffle(deckFor(large));
   const n = names.length;
   const players: Player[] = names.map((name) => ({

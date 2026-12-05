@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { pips, tilesAreAdjacent } from "../src/engine/board";
 import { botAction } from "../src/bots/bot";
 import { apply, legalRoadSpots, legalSettlementSpots, mustApply, newGame, robberTiles, victoryPoints, whoMustAct } from "../src/engine/game";
 import { DEFAULT_OPTIONS, normalizeOptions, type GameOptions, type GameState } from "../src/engine/types";
@@ -83,5 +84,25 @@ describe("table options", () => {
     expect(viewFor(s, 0).diceDeck).toEqual([0, 0, 0, 0]);
     const g = botGame({ balancedDice: true }, 4, 6);
     expect(g.phase).toBe("over");
+  });
+});
+
+describe("balanced map", () => {
+  it("keeps same terrain apart and corners at 12 pips or fewer", () => {
+    for (const players of [4, 6]) {
+      for (let seed = 1; seed <= 20; seed++) {
+        const t0 = Date.now();
+        const { board } = newGame({ names: ["A", "B", "C", "D", "E", "F"].slice(0, players), seed, options: { balancedMap: true } });
+        expect(Date.now() - t0).toBeLessThan(200);
+        for (const a of board.tiles) {
+          for (const b of board.tiles) {
+            if (a.id < b.id && a.terrain !== "desert" && a.terrain === b.terrain) expect(tilesAreAdjacent(a, b)).toBe(false);
+          }
+        }
+        for (const v of board.vertices) {
+          expect(v.tiles.reduce((n, id) => n + pips(board.tiles[id].number), 0)).toBeLessThanOrEqual(12);
+        }
+      }
+    }
   });
 });
