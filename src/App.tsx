@@ -1,10 +1,10 @@
 import { useState } from "react";
 import type { BotLevel } from "./bots/bot";
-import type { GameState } from "./engine/types";
+import { DEFAULT_OPTIONS, type GameOptions, type GameState } from "./engine/types";
 import type { SeatInfo } from "./ui/model";
 import { OnlineScreen } from "./net/OnlineScreen";
 import { lastSession, storedSession } from "./net/useOnline";
-import { Toast } from "./ui/parts";
+import { OptionsPicker, Toast } from "./ui/parts";
 import { RulesModal, Table } from "./ui/Table";
 import { PLAYER_COLORS } from "./ui/theme";
 import { clearLocalGame, savedLocalGame, useLocalGame, type LocalConfig } from "./ui/useLocalGame";
@@ -87,6 +87,7 @@ function Menu({
   const [count, setCount] = useState(4);
   const [seats, setSeats] = useState<SeatInfo[]>(defaultSeats);
   const [fast, setFast] = useState(false);
+  const [options, setOptions] = useState<GameOptions>(DEFAULT_OPTIONS);
   const [rules, setRules] = useState(false);
   const [onlineRoom] = useState(() => (storedSession() ?? lastSession())?.roomCode ?? null);
   const saved = savedLocalGame();
@@ -101,7 +102,7 @@ function Menu({
         <div className="wordmark">
           Hex <span>Settlers</span>
         </div>
-        <p className="tagline">Settle, trade and build across the island. First to 10 victory points wins.</p>
+        <p className="tagline">Settle, trade and build across the island. First to {options.vpToWin} victory points wins.</p>
 
         {saved && (
           <button className="primary-btn wide" onClick={() => onResume(saved.config, saved.state)}>
@@ -153,11 +154,12 @@ function Menu({
               </button>
             </div>
           </div>
+          <OptionsPicker options={options} onChange={(patch) => setOptions((o) => ({ ...o, ...patch }))} />
         </div>
 
         <button
           className="primary-btn wide big"
-          onClick={() => onStart({ seats: active.map((s, i) => ({ ...s, name: s.name.trim() || `Player ${i + 1}` })), pace: fast ? 0.4 : 1 })}
+          onClick={() => onStart({ seats: active.map((s, i) => ({ ...s, name: s.name.trim() || `Player ${i + 1}` })), pace: fast ? 0.4 : 1, options })}
         >
           {anyHuman ? "Start game" : "Watch the bots play"}
         </button>
@@ -171,7 +173,7 @@ function Menu({
         </div>
         <p className="fine">Hex Settlers is an original game in the settle-and-trade genre. Several humans can share one screen: hands stay hidden between turns.</p>
       </div>
-      {rules && <RulesModal onClose={() => setRules(false)} />}
+      {rules && <RulesModal onClose={() => setRules(false)} vpToWin={options.vpToWin} />}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { RESOURCE_NAME } from "../engine/terms";
-import { RESOURCES, type Hand, type Resource } from "../engine/types";
+import { DEFAULT_OPTIONS, RESOURCES, type GameOptions, type Hand, type Resource } from "../engine/types";
 import { TerrainIcon } from "./Board";
 import { RESOURCE_COLOR, TERRAIN_GRADIENT } from "./theme";
 
@@ -122,4 +122,58 @@ export function Toast({ message, onClose }: { message: string; onClose: () => vo
       {message}
     </div>
   );
+}
+
+/** Points to win, friendly robber and balanced dice, as rows for the menu and the online lobby. */
+export function OptionsPicker({ options, onChange, disabled }: { options: GameOptions; onChange: (patch: Partial<GameOptions>) => void; disabled?: boolean }) {
+  return (
+    <>
+      <div className="setup-row">
+        <span className="setup-label">Points to win</span>
+        <div className="seg">
+          {[8, 10, 12, 15].map((n) => (
+            <button key={n} disabled={disabled} className={options.vpToWin === n ? "active" : ""} onClick={() => onChange({ vpToWin: n })}>
+              {n}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="setup-row">
+        <span className="setup-label" title="The robber can't be placed next to a player with 2 or fewer points">
+          Friendly robber
+        </span>
+        <div className="seg">
+          <button disabled={disabled} className={!options.friendlyRobber ? "active" : ""} onClick={() => onChange({ friendlyRobber: false })}>
+            Off
+          </button>
+          <button disabled={disabled} className={options.friendlyRobber ? "active" : ""} onClick={() => onChange({ friendlyRobber: true })}>
+            On
+          </button>
+        </div>
+      </div>
+      <div className="setup-row">
+        <span className="setup-label" title="Rolls come from a shuffled deck of all 36 dice results, so long droughts and streaks are rarer">
+          Dice
+        </span>
+        <div className="seg">
+          <button disabled={disabled} className={!options.balancedDice ? "active" : ""} onClick={() => onChange({ balancedDice: false })}>
+            Random
+          </button>
+          <button disabled={disabled} className={options.balancedDice ? "active" : ""} onClick={() => onChange({ balancedDice: true })}>
+            Balanced
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Short description of non-default options, or "" when all are default. */
+export function optionsSummary(o: GameOptions | undefined): string {
+  const opt = o ?? DEFAULT_OPTIONS;
+  const parts: string[] = [];
+  if (opt.vpToWin !== DEFAULT_OPTIONS.vpToWin) parts.push(`First to ${opt.vpToWin}`);
+  if (opt.friendlyRobber) parts.push("Friendly robber");
+  if (opt.balancedDice) parts.push("Balanced dice");
+  return parts.join(" · ");
 }

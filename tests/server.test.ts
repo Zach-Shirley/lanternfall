@@ -102,6 +102,24 @@ describe("online server", () => {
     expect(a.latest()!.seats.filter((x) => x.kind === "bot")).toHaveLength(5);
   });
 
+  it("applies the host's table options and hides the balanced-dice deck", async () => {
+    const { client } = await setup();
+    const a = client();
+    const created = await a.call<RoomConnection>("room:create", { name: "Ada", settings: { seats: 3, level: "normal" } });
+    expect(created.ok).toBe(true);
+    expect((await a.call("room:settings", { options: { vpToWin: 12, friendlyRobber: true, balancedDice: true } })).ok).toBe(true);
+    // A partial patch keeps the other options; out-of-range values are clamped to the default.
+    expect((await a.call("room:settings", { options: { vpToWin: 99 } })).ok).toBe(true);
+    await until(() => a.latest()?.settings.options.vpToWin === 10);
+    expect(a.latest()!.settings.options).toEqual({ vpToWin: 10, friendlyRobber: true, balancedDice: true });
+    expect((await a.call("room:settings", { options: { vpToWin: 12 } })).ok).toBe(true);
+    expect((await a.call("room:start")).ok).toBe(true);
+    await until(() => a.latest()?.stage === "playing");
+    const view = a.latest()!.view!;
+    expect(view.options).toEqual({ vpToWin: 12, friendlyRobber: true, balancedDice: true });
+    expect((view.diceDeck ?? []).every((c) => c === 0)).toBe(true);
+  });
+
   it("resumes a seat with its token and rejects a wrong one", async () => {
     const { client } = await setup();
     const a = client();

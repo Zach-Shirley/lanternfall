@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { botAction } from "../bots/bot";
 import { apply, newGame, whoMustAct } from "../engine/game";
 import { randomSeed } from "../engine/rng";
-import type { Action, GameState } from "../engine/types";
+import type { Action, GameOptions, GameState } from "../engine/types";
 import type { SeatInfo } from "./model";
 
 export interface LocalConfig {
   seats: SeatInfo[];
   /** Bot pace multiplier: 1 normal, 0.4 fast. */
   pace: number;
+  options?: GameOptions;
 }
 
 interface Saved {
@@ -52,7 +53,7 @@ function humanToAct(s: GameState, seats: SeatInfo[]): number | null {
 
 export function useLocalGame(initial: { config: LocalConfig; state?: GameState }) {
   const [config] = useState(initial.config);
-  const [state, setState] = useState<GameState>(() => initial.state ?? newGame({ names: initial.config.seats.map((s) => s.name), seed: randomSeed() }));
+  const [state, setState] = useState<GameState>(() => initial.state ?? newGame({ names: initial.config.seats.map((s) => s.name), seed: randomSeed(), options: initial.config.options }));
   const [error, setError] = useState<string | null>(null);
   const humans = config.seats.map((s, i) => (s.kind === "human" ? i : -1)).filter((i) => i >= 0);
   const [shown, setShown] = useState<number | null>(humans.length === 1 ? humans[0] : null);

@@ -5,7 +5,9 @@ import {
   legalSettlementSpots,
   legalRoadSpots,
   publicVictoryPoints,
+  optionsOf,
   roadIsLegal,
+  robberTiles,
   stealTargets,
   tradeRatio,
   victoryPoints
@@ -134,7 +136,7 @@ function chooseGoal(s: GameState, p: number): Goal {
   if (canSettlement) options.push({ goal: "settlement", value: 2.4 });
   if (!canSettlement && pl.roadsLeft > 0 && pl.settlementsLeft > 0 && roadPlan(s, p)) options.push({ goal: "road", value: 1.3 });
   // Late in the game a development card (a 1-in-5 VictoryPoint, or a Knight toward the Largest Army) is worth more.
-  if (s.deck.length) options.push({ goal: "dev", value: victoryPoints(s, p) >= 8 ? 1.6 : 0.9 });
+  if (s.deck.length) options.push({ goal: "dev", value: victoryPoints(s, p) >= optionsOf(s).vpToWin - 2 ? 1.6 : 0.9 });
   if (!options.length) return "dev";
   // Expected rolls until affordable: each missing card arrives at its production rate, or by trading.
   const rate = production(s, p);
@@ -180,8 +182,9 @@ function leader(s: GameState, except: number): number {
 function robberMove(s: GameState, p: number): Action {
   const lead = leader(s, p);
   let best = { tile: -1, score: -Infinity };
+  const allowed = new Set(robberTiles(s, p));
   for (const tile of s.board.tiles) {
-    if (tile.id === s.robberTile) continue;
+    if (!allowed.has(tile.id)) continue;
     let score = 0;
     for (const v of tile.vertices) {
       const b = s.buildings[v];
@@ -232,7 +235,8 @@ function respond(s: GameState, p: number, level: BotLevel): Action {
   const hand = s.players[p].hand;
   if (!canAfford(hand, t.get)) return no;
   const theirVp = publicVictoryPoints(s, t.from);
-  if (theirVp >= 8) return no;
+  const target = optionsOf(s).vpToWin;
+  if (theirVp >= target - 2) return no;
   if (level === "easy") return { type: "respondTrade", player: p, accept: Math.random() < 0.35 };
   // Enough haggling: a player fishing with offer after offer gets nothing more this turn.
   if (s.offersThisTurn > 3) return no;
@@ -244,7 +248,7 @@ function respond(s: GameState, p: number, level: BotLevel): Action {
   if (!givesOnlySpare || !getsNeeded) return no;
   // Against anyone clearly ahead (2+ visible VP, or 7+), only a swap in our favour.
   const myVp = victoryPoints(s, p);
-  const ahead = theirVp >= myVp + 2 || theirVp >= 7;
+  const ahead = theirVp >= myVp + 2 || theirVp >= target - 3;
   const gain = handSize(t.give) - handSize(t.get);
   if (ahead && gain < 1) return no;
   return { type: "respondTrade", player: p, accept: gain >= 0 };
@@ -329,7 +333,7 @@ function mainMove(s: GameState, p: number, level: BotLevel, buildOnly = false): 
       const holder = s.largestArmy;
       const chase = pl.knightsPlayed >= 2 && (holder === null || (holder !== p && s.players[holder].knightsPlayed <= pl.knightsPlayed));
       // A Knight is never wasted: it moves the robber onto a rival, steals, and counts toward the Largest Army.
-      const worthIt = level === "normal" && s.board.tiles.some((t) => t.id !== s.robberTile && stealTargets(s, t.id, p).length > 0);
+      const worthIt = level === "normal" && robberTiles(s, p).some((t) => stealTargets(s, t, p).length > 0);
       if (onMe || chase || worthIt) return { type: "playDev", player: p, dev: "knight" };
     }
   }

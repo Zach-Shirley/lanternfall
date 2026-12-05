@@ -1,5 +1,5 @@
 import type { BotLevel } from "../bots/bot";
-import type { Action, GameState } from "../engine/types";
+import { DEFAULT_OPTIONS, normalizeOptions, type Action, type GameOptions, type GameState } from "../engine/types";
 
 export interface PlayerSession {
   roomCode: string;
@@ -23,6 +23,8 @@ export interface RoomSettings {
   /** Number of seats, 2 to 6 (5-6 use the large island). Empty seats become bots at the start. */
   seats: number;
   level: BotLevel;
+  /** Points to win, friendly robber, balanced dice. */
+  options: GameOptions;
 }
 
 export interface RoomSnapshot {
@@ -77,8 +79,11 @@ export function normalizeCode(code: unknown): string {
   return typeof code === "string" ? code.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5) : "";
 }
 
-export function normalizeSettings(s: Partial<RoomSettings> | undefined, base: RoomSettings = { seats: 4, level: "normal" }): RoomSettings {
+export function normalizeSettings(s: Partial<RoomSettings> | undefined, base: RoomSettings = { seats: 4, level: "normal", options: DEFAULT_OPTIONS }): RoomSettings {
   const seats = Number.isInteger(s?.seats) && s!.seats! >= 2 && s!.seats! <= 6 ? s!.seats! : base.seats;
   const level = s?.level === "easy" || s?.level === "normal" ? s.level : base.level;
-  return { seats, level };
+  // Options arrive as a partial patch from the host; merge onto the room's current ones, then clamp.
+  const patch = s?.options && typeof s.options === "object" ? s.options : {};
+  const options = normalizeOptions({ ...(base.options ?? DEFAULT_OPTIONS), ...patch });
+  return { seats, level, options };
 }

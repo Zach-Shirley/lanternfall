@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import type { Action } from "../engine/types";
+import { DEFAULT_OPTIONS, type Action } from "../engine/types";
 import type { SeatInfo } from "../ui/model";
-import { Toast } from "../ui/parts";
+import { OptionsPicker, Toast } from "../ui/parts";
 import { Table } from "../ui/Table";
 import { PLAYER_COLORS } from "../ui/theme";
 import { lastSession, useOnline } from "./useOnline";
@@ -109,7 +109,7 @@ export function OnlineScreen({ onExit }: { onExit: () => void }) {
                 disabled={!net.connected || busy || net.resuming}
                 onClick={async () => {
                   setBusy(true);
-                  await net.create(name || "Player", { seats: 4, level: "normal" });
+                  await net.create(name || "Player", { seats: 4, level: "normal", options: DEFAULT_OPTIONS });
                   setBusy(false);
                 }}
               >
@@ -169,6 +169,11 @@ function Lobby({ net, onLeave }: { net: ReturnType<typeof useOnline>; onLeave: (
             ))}
           </div>
         </div>
+        <OptionsPicker
+          options={snap.settings.options ?? DEFAULT_OPTIONS}
+          disabled={!host}
+          onChange={(patch) => void net.settings({ options: { ...(snap.settings.options ?? DEFAULT_OPTIONS), ...patch } })}
+        />
         {snap.seats.map((s, i) => (
           <div key={i} className="seat-row" style={{ ["--pc" as string]: PLAYER_COLORS[i] }}>
             <span className="seat-dot" />

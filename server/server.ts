@@ -368,7 +368,7 @@ export function createLanternServer(httpServer: HttpServer = createHealthServer(
       }
     }
     room.stage = "playing";
-    room.game = newGame({ names: room.seats.slice(0, n).map((s) => s.name), seed: randomSeed() });
+    room.game = newGame({ names: room.seats.slice(0, n).map((s) => s.name), seed: randomSeed(), options: room.settings.options });
     afterChange(room);
   }
 

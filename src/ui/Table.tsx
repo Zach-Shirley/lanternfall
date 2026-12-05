@@ -6,6 +6,8 @@ import {
   legalSettlementSpots,
   legalRoadSpots,
   publicVictoryPoints,
+  optionsOf,
+  robberTiles,
   stealTargets,
   tradeRatio,
   victoryPoints
@@ -14,7 +16,7 @@ import { DEV_NAME, DEV_TEXT, RESOURCE_NAME } from "../engine/terms";
 import { COSTS, RESOURCES, emptyHand, handSize, type Action, type GameState, type Hand, type DevKind, type Resource } from "../engine/types";
 import { Board, type Highlights } from "./Board";
 import type { SeatInfo } from "./model";
-import { Cost, Die, HandPicker, HandSummary, ResIcon } from "./parts";
+import { Cost, Die, HandPicker, HandSummary, ResIcon, optionsSummary } from "./parts";
 import { isMuted, setMuted, sfx } from "./sound";
 import { PLAYER_COLORS } from "./theme";
 
@@ -135,7 +137,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
     }
     if (!myTurn) return {};
     if (s.phase === "roadBuilding") return { edges: legalRoadSpots(s, me) };
-    if (s.phase === "robber") return { tiles: s.board.tiles.filter((t) => t.id !== s.robberTile).map((t) => t.id) };
+    if (s.phase === "robber") return { tiles: robberTiles(s, me) };
     if (s.phase === "main" || s.phase === "extraBuild") {
       if (mode === "road") return { edges: legalRoadSpots(s, me) };
       if (mode === "settlement") return { vertices: legalSettlementSpots(s, me) };
@@ -492,6 +494,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
               </div>
             ))}
           </div>
+          {optionsSummary(state.options) && <div className="game-options muted">{optionsSummary(state.options)}</div>}
           <div className="bank muted">
             Bank:{" "}
             {RESOURCES.map((r) => (
@@ -508,7 +511,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
       {(modal === "yearOfPlenty" || modal === "monopoly") && me !== null && (
         <DevModal kind={modal} state={state} me={me} dispatch={dispatch} onClose={() => setModal(null)} />
       )}
-      {modal === "rules" && <RulesModal onClose={() => setModal(null)} />}
+      {modal === "rules" && <RulesModal onClose={() => setModal(null)} vpToWin={optionsOf(state).vpToWin} />}
       {state.phase === "over" && modal !== "log" && (
         <GameOver state={state} seats={seats} me={me} onExit={onExit} onNewGame={onNewGame} onLog={() => setModal("log")} />
       )}
@@ -793,12 +796,12 @@ function GameOver({
   );
 }
 
-export function RulesModal({ onClose }: { onClose: () => void }) {
+export function RulesModal({ onClose, vpToWin = 10 }: { onClose: () => void; vpToWin?: number }) {
   return (
     <ModalShell title="How to play" onClose={onClose} wide>
       <div className="rules">
         <p>
-          <b>Goal:</b> be first to <b>10 victory points</b> on your own turn. Settlements are worth 1, Cities 2, the Longest Road and the Largest Army 2 each, and
+          <b>Goal:</b> be first to <b>{vpToWin} victory points</b> on your own turn. Settlements are worth 1, Cities 2, the Longest Road and the Largest Army 2 each, and
           each Victory Point card 1.
         </p>
         <p>

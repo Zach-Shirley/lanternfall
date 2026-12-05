@@ -3,8 +3,9 @@ import { Rng } from "./rng";
 import { DEV_NAME, RESOURCE_NAME } from "./terms";
 import {
   COSTS,
+  DEFAULT_OPTIONS,
   RESOURCES,
-  VP_TO_WIN,
+  normalizeOptions,
   emptyHand,
   handSize,
   type Action,
@@ -12,6 +13,7 @@ import {
   type GameState,
   type Hand,
   type DevKind,
+  type GameOptions,
   type GameStats,
   type Player,
   type Resource
@@ -40,9 +42,15 @@ export function emptyStats(n: number): GameStats {
 export interface NewGameOptions {
   names: string[];
   seed: number;
+  options?: Partial<GameOptions>;
 }
 
-export function newGame({ names, seed }: NewGameOptions): GameState {
+/** The game's table options, with defaults for saves made before options existed. */
+export function optionsOf(s: GameState): GameOptions {
+  return s.options ?? DEFAULT_OPTIONS;
+}
+
+export function newGame({ names, seed, options }: NewGameOptions): GameState {
   if (names.length < 2 || names.length > 6) throw new Error("Hex Settlers needs 2 to 6 players");
   const large = names.length >= 5;
   const rng = new Rng(seed);
@@ -92,6 +100,8 @@ export function newGame({ names, seed }: NewGameOptions): GameState {
     lastProduction: null,
     seq: 0,
     offersThisTurn: 0,
+    options: normalizeOptions(options),
+    diceDeck: [],
     stats: emptyStats(n)
   };
 }
@@ -176,6 +186,23 @@ export function hiddenVictoryPoints(s: GameState, p: number): number {
 
 export function victoryPoints(s: GameState, p: number): number {
   return publicVictoryPoints(s, p) + hiddenVictoryPoints(s, p);
+}
+
+/**
+ * Tiles the robber may move to. With the friendly robber, not next to anyone (other than the mover)
+ * holding 2 or fewer visible points; if that rules out every tile, any tile is allowed.
+ */
+export function robberTiles(s: GameState, p: number): number[] {
+  const all = s.board.tiles.filter((t) => t.id !== s.robberTile).map((t) => t.id);
+  if (!optionsOf(s).friendlyRobber) return all;
+  const shielded = (q: number) => q !== p && publicVictoryPoints(s, q) <= 2;
+  const ok = all.filter((t) =>
+    !s.board.tiles[t].vertices.some((v) => {
+      const b = s.buildings[v];
+      return b !== null && shielded(b.owner);
+    })
+  );
+  return ok.length ? ok : all;
 }
 
 /** Players (other than p) with a building touching the tile who hold at least one card. */
@@ -283,7 +310,7 @@ function updateLargestArmy(s: GameState, p: number) {
 function checkWin(s: GameState) {
   // You can only win on your own turn; points from extra building count once your turn starts.
   if (s.phase === "setup" || s.phase === "over" || s.phase === "extraBuild") return;
-  if (victoryPoints(s, s.current) >= VP_TO_WIN) {
+  if (victoryPoints(s, s.current) >= optionsOf(s).vpToWin) {
     s.winner = s.current;
     s.phase = "over";
     s.trade = null;
@@ -501,8 +528,22 @@ function step(s: GameState, a: Action) {
     case "roll": {
       requireTurn(s, p, "roll");
       const rng = new Rng(s.rng);
-      const d1 = rng.int(6) + 1;
-      const d2 = rng.int(6) + 1;
+      let d1: number;
+      let d2: number;
+      if (optionsOf(s).balancedDice) {
+        // Deal from a shuffled deck of all 36 combinations; reshuffle with a few cards left so the end stays unpredictable.
+        if (!s.diceDeck || s.diceDeck.length <= 4) {
+          const full: number[] = [];
+          for (let a1 = 1; a1 <= 6; a1++) for (let a2 = 1; a2 <= 6; a2++) full.push(a1 * 10 + a2);
+          s.diceDeck = rng.shuffle(full);
+        }
+        const c = s.diceDeck.pop()!;
+        d1 = Math.floor(c / 10);
+        d2 = c % 10;
+      } else {
+        d1 = rng.int(6) + 1;
+        d2 = rng.int(6) + 1;
+      }
       s.rng = rng.state;
       s.dice = [d1, d2];
       const roll = d1 + d2;
@@ -542,6 +583,7 @@ function step(s: GameState, a: Action) {
       requireTurn(s, p, "robber");
       if (!Number.isInteger(a.tile) || a.tile < 0 || a.tile >= s.board.tiles.length) fail("Unknown tile");
       if (a.tile === s.robberTile) fail("The robber must move to a new tile");
+      if (!robberTiles(s, p).includes(a.tile)) fail("Friendly robber: not next to a player with 2 or fewer points");
       const targets = stealTargets(s, a.tile, p);
       if (targets.length > 0 && (a.victim === null || !targets.includes(a.victim))) fail("Choose a player to steal from");
       if (targets.length === 0 && a.victim !== null) fail("Nobody there to steal from");

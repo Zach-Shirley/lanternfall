@@ -143,6 +143,10 @@ export interface GameState {
   offersThisTurn: number;
   /** During the extra building phase: whose turn it follows (current is the player building). */
   extraBuildFrom?: number | null;
+  /** Table options chosen at the start (missing in older saves: defaults apply). */
+  options?: GameOptions;
+  /** Balanced dice: the rest of the shuffled 36-roll deck, as d1*10+d2. */
+  diceDeck?: number[];
   stats: GameStats;
 }
 
@@ -183,3 +187,24 @@ export const COSTS = {
 } as const;
 
 export const VP_TO_WIN = 10;
+
+export interface GameOptions {
+  /** Victory points needed to win, 8 to 15. */
+  vpToWin: number;
+  /** The robber may not be placed next to a player with 2 or fewer visible points. */
+  friendlyRobber: boolean;
+  /** Rolls are dealt from a shuffled deck of all 36 dice combinations, so streaks are rarer. */
+  balancedDice: boolean;
+}
+
+export const DEFAULT_OPTIONS: GameOptions = { vpToWin: VP_TO_WIN, friendlyRobber: false, balancedDice: false };
+
+/** Clamp untrusted or partial options to legal values. */
+export function normalizeOptions(o: Partial<GameOptions> | undefined): GameOptions {
+  const vp = Number(o?.vpToWin);
+  return {
+    vpToWin: Number.isInteger(vp) && vp >= 8 && vp <= 15 ? vp : DEFAULT_OPTIONS.vpToWin,
+    friendlyRobber: o?.friendlyRobber === true,
+    balancedDice: o?.balancedDice === true
+  };
+}
