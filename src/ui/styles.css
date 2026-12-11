@@ -776,12 +776,12 @@ input {
   right: 18px;
   width: 270px;
   z-index: 4;
-  box-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.6);
   animation: pop 0.25s cubic-bezier(0.2, 1.3, 0.4, 1);
   padding: 12px;
   border-radius: var(--radius);
   border: 1px solid color-mix(in srgb, var(--pc) 50%, transparent);
-  background: color-mix(in srgb, var(--pc) 10%, rgba(246, 237, 214, 0.94));
+  background: color-mix(in srgb, var(--pc) 8%, #f6edd6);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1138,7 +1138,7 @@ input {
   font-weight: 800;
   letter-spacing: 0.18em;
   text-align: center;
-  color: #fff4cf;
+  color: var(--crimson-deep);
 }
 .net-pill {
   font-size: 12px;
@@ -1859,13 +1859,15 @@ input {
     padding: 5px 9px;
     min-width: 0;
   }
-  .player-name .tag:not(.warn) {
+  .players .player-name .tag:not(.warn) {
     display: none;
   }
-  .players .player-stats {
+  .players .player-stats,
+  .players.compact .player-stats {
     font-size: 11px;
-    gap: 2px 7px;
+    gap: 1px 7px;
     margin-top: 0;
+    line-height: 1.25;
   }
   .players .vp {
     font-size: 18px;
@@ -1891,4 +1893,8 @@ input {
     -webkit-line-clamp: 2;
     overflow: hidden;
   }
+}
+
+.status > :first-child {
+  flex: none;
 }

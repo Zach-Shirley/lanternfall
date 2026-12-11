@@ -245,9 +245,12 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
   // An offer everyone declines closes by itself: say so, or it just vanishes.
   const [notice, setNotice] = useState<string | null>(null);
   const hadOffer = useRef(false);
+  const agreedWith = useRef<string | null>(null);
   useEffect(() => {
     if (hadOffer.current && !state.trade && state.log.at(-1)?.text.startsWith("Nobody takes")) setNotice("Nobody took your offer");
+    if (agreedWith.current && !state.trade && !/ trades /.test(state.log.at(-1)?.text ?? "")) setNotice(`${agreedWith.current} called off the trade`);
     hadOffer.current = !!state.trade && state.trade.from === me;
+    agreedWith.current = state.trade && me !== null && state.trade.responses[me] === "accept" ? state.players[state.trade.from].name : null;
   }, [state, me]);
 
   const status = statusText(state, seats, me);
@@ -788,6 +791,7 @@ function GameOver({
         ))}
       </div>
       )}
+      {!onNewGame && seats.some((x) => x.kind === "remote") && <p className="muted small-note">The host can start another game.</p>}
       <div className="turn-row">
         <button className="secondary-btn" onClick={onExit}>
           Menu

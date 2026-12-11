@@ -306,7 +306,8 @@ function mainMove(s: GameState, p: number, level: BotLevel, buildOnly = false): 
 
   // Own trade offer: settle it.
   if (s.trade && s.trade.from === p) {
-    const accepted = s.trade.responses.findIndex((r) => r === "accept");
+    // Never hand cards to someone about to win, even if they say yes.
+    const accepted = s.trade.responses.findIndex((r, q) => r === "accept" && publicVictoryPoints(s, q) < optionsOf(s).vpToWin - 2);
     if (accepted >= 0) return { type: "acceptOffer", player: p, partner: accepted };
     return { type: "cancelTrade", player: p };
   }

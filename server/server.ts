@@ -99,7 +99,10 @@ export function createLanternServer(httpServer: HttpServer = createHealthServer(
         if (!room) throw new UserError("No room has that code. Check it and try again.");
         const n = room.stage === "playing" ? room.game!.playerCount : room.settings.seats;
         const idx = [...Array(n).keys()];
-        const seat = idx.find((s) => room.seats[s].kind === "empty") ?? (room.stage === "playing" ? idx.find((s) => room.seats[s].kind === "bot") : undefined);
+        const seat = idx.find((s) => room.seats[s].kind === "empty") ?? (room.stage === "playing"
+            // A bot seat, but one being kept for a player who dropped only if there's no other.
+            ? (idx.find((s) => room.seats[s].kind === "bot" && !room.seats[s].token) ?? idx.find((s) => room.seats[s].kind === "bot"))
+            : undefined);
         if (seat === undefined) throw new UserError("That room is full.");
         leaveRoom(socket);
         const c = seatHuman(room, socket, seat, cleanName(payload?.name), false);

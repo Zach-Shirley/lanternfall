@@ -25,7 +25,10 @@ function defaultSeats(): SeatInfo[] {
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>({ kind: "menu" });
+  const [screen, setScreen] = useState<Screen>(() => ({
+    // A refresh in the middle of an online game goes straight back to it.
+    kind: storedSession() ? "online" : "menu"
+  }));
   if (screen.kind === "local") {
     return (
       <LocalGame
