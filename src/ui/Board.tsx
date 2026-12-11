@@ -211,17 +211,21 @@ function HarborBadge({ board, edge, kind }: { board: BoardData; edge: number; ki
   const dx = mx - tile.x;
   const dy = my - tile.y;
   const len = Math.hypot(dx, dy);
-  const hx = (mx + (dx / len) * 0.66) * S;
-  const hy = (my + (dy / len) * 0.66) * S;
+  const hx = (mx + (dx / len) * 0.72) * S;
+  const hy = (my + (dy / len) * 0.72) * S;
   const color = kind === "any" ? "#f7ecd2" : RESOURCE_COLOR[kind];
   return (
     <g className="harbor">
       {[a, b].map((v, i) => (
         <line key={i} x1={v.x * S} y1={v.y * S} x2={hx + (v.x * S - hx) * 0.35} y2={hy + (v.y * S - hy) * 0.35} stroke="#8a6238" strokeWidth={4.5} strokeLinecap="round" />
       ))}
-      <circle cx={hx} cy={hy} r={17} fill="#f7ecd2" stroke="#8a6238" strokeWidth={2} />
-      {kind !== "any" && <circle cx={hx} cy={hy - 6} r={5} fill={color} stroke="rgba(40,28,14,0.5)" strokeWidth={0.8} />}
-      <text x={hx} y={hy + (kind === "any" ? 4 : 8)} textAnchor="middle" className="harbor-text" fill="#2b1d10">
+      <circle cx={hx} cy={hy} r={23} fill={color} stroke="#8a6238" strokeWidth={2.5} />
+      {kind !== "any" && (
+        <g transform={`translate(${hx},${hy - 8}) scale(0.62)`}>
+          <TerrainIcon terrain={kind} />
+        </g>
+      )}
+      <text x={hx} y={hy + (kind === "any" ? 6 : 16)} textAnchor="middle" className="harbor-text" fill="#2b1d10">
         {kind === "any" ? "3:1" : "2:1"}
       </text>
       <title>{kind === "any" ? "Harbor: trade 3 of a kind for 1" : `Harbor: trade 2 ${RESOURCE_NAME[kind]} for 1`}</title>

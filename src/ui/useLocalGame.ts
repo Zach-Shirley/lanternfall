@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { botAction } from "../bots/bot";
-import { apply, newGame, whoMustAct } from "../engine/game";
+import { apply, canAfford, newGame, whoMustAct } from "../engine/game";
 import { randomSeed } from "../engine/rng";
 import type { Action, GameOptions, GameState } from "../engine/types";
 import type { SeatInfo } from "./model";
@@ -40,9 +40,14 @@ export function clearLocalGame() {
   }
 }
 
+/** An offer is waiting on p, who doesn't hold the cards it asks for: the only answer is no. */
+function cantAnswer(s: GameState, p: number): boolean {
+  return s.phase === "main" && !!s.trade && s.trade.responses[p] === "pending" && !canAfford(s.players[p].hand, s.trade.get);
+}
+
 /** Which human must act next (discards and trade answers come before the turn player). */
 function humanToAct(s: GameState, seats: SeatInfo[]): number | null {
-  const acting = whoMustAct(s).filter((p) => seats[p].kind === "human");
+  const acting = whoMustAct(s).filter((p) => seats[p].kind === "human" && !cantAnswer(s, p));
   if (!acting.length) return null;
   if (s.phase === "main" && s.trade) {
     const responder = acting.find((p) => p !== s.trade!.from && s.trade!.responses[p] === "pending");
@@ -85,10 +90,12 @@ export function useLocalGame(initial: { config: LocalConfig; state?: GameState }
     if (state.phase === "over") return;
     for (const p of whoMustAct(state)) {
       const seat = config.seats[p];
-      if (seat.kind !== "bot") continue;
-      const a = botAction(state, p, seat.level ?? "normal");
+      // Humans are asked for themselves, except that an offer they can't meet is declined for them after a look at it.
+      const pass = seat.kind === "human" && cantAnswer(state, p);
+      if (seat.kind !== "bot" && !pass) continue;
+      const a: Action | null = pass ? { type: "respondTrade", player: p, accept: false } : botAction(state, p, seat.level ?? "normal");
       if (!a) continue;
-      const base = state.phase === "setup" ? 650 : a.type === "respondTrade" ? 700 : a.type === "endTurn" ? 500 : a.type === "roll" ? 600 : 750;
+      const base = pass ? 1400 : state.phase === "setup" ? 650 : a.type === "respondTrade" ? 700 : a.type === "endTurn" ? 500 : a.type === "roll" ? 600 : 750;
       timer.current = setTimeout(() => {
         setState((s) => {
           if (s !== state) return s;

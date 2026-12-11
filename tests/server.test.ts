@@ -111,12 +111,12 @@ describe("online server", () => {
     // A partial patch keeps the other options; out-of-range values are clamped to the default.
     expect((await a.call("room:settings", { options: { vpToWin: 99 } })).ok).toBe(true);
     await until(() => a.latest()?.settings.options.vpToWin === 10);
-    expect(a.latest()!.settings.options).toEqual({ vpToWin: 10, friendlyRobber: true, balancedDice: true });
+    expect(a.latest()!.settings.options).toEqual({ vpToWin: 10, friendlyRobber: true, balancedDice: true, balancedMap: false });
     expect((await a.call("room:settings", { options: { vpToWin: 12 } })).ok).toBe(true);
     expect((await a.call("room:start")).ok).toBe(true);
     await until(() => a.latest()?.stage === "playing");
     const view = a.latest()!.view!;
-    expect(view.options).toEqual({ vpToWin: 12, friendlyRobber: true, balancedDice: true });
+    expect(view.options).toEqual({ vpToWin: 12, friendlyRobber: true, balancedDice: true, balancedMap: false });
     expect((view.diceDeck ?? []).every((c) => c === 0)).toBe(true);
   });
 

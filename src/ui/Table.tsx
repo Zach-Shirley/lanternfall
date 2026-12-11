@@ -16,7 +16,7 @@ import { DEV_NAME, DEV_TEXT, RESOURCE_NAME } from "../engine/terms";
 import { COSTS, RESOURCES, emptyHand, handSize, type Action, type GameState, type Hand, type DevKind, type Resource } from "../engine/types";
 import { Board, type Highlights } from "./Board";
 import type { SeatInfo } from "./model";
-import { Cost, Die, HandPicker, HandSummary, ResIcon, optionsSummary } from "./parts";
+import { Cost, Die, HandPicker, HandSummary, ResIcon, Toast, optionsSummary } from "./parts";
 import { isMuted, setMuted, sfx } from "./sound";
 import { PLAYER_COLORS } from "./theme";
 
@@ -71,11 +71,11 @@ export function statusText(state: GameState, seats: SeatInfo[], me: number | nul
       return `${name(p)} is placing their ${round} Settlement…`;
     }
     case "roll":
-      return mine ? "Roll the dice, or send a Knight first" : `${name(cur)} is about to roll`;
+      return mine ? (state.players[cur].devCards.includes("knight") && !state.devPlayedThisTurn ? "Roll the dice, or play a Knight first" : "Roll the dice") : `${name(cur)} is about to roll`;
     case "discard": {
       if (me !== null && state.pendingDiscard[me] > 0) return `Too many cards: discard ${plural(state.pendingDiscard[me], "card")}`;
       const waiting = state.pendingDiscard.map((n, i) => (n > 0 ? name(i) : null)).filter(Boolean);
-      return `Waiting for ${waiting.join(", ")} to drop cards`;
+      return `Waiting for ${waiting.join(", ")} to discard cards`;
     }
     case "robber":
       return mine ? "Move the robber to a new tile" : `${name(cur)} is moving the robber`;
@@ -97,7 +97,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
   const [muted, setMutedState] = useState(isMuted());
   const [rolling, setRolling] = useState(false);
 
-  const myTurn = me !== null && state.current === me;
+  const myTurn = me !== null && (state.phase === "setup" ? state.setup.order[state.setup.pos] : state.current) === me;
   const meP = me !== null ? state.players[me] : null;
 
   // Reset transient UI when the phase or turn moves on.
@@ -241,6 +241,14 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
   };
 
   const roll = () => me !== null && dispatch({ type: "roll", player: me });
+
+  // An offer everyone declines closes by itself: say so, or it just vanishes.
+  const [notice, setNotice] = useState<string | null>(null);
+  const hadOffer = useRef(false);
+  useEffect(() => {
+    if (hadOffer.current && !state.trade && state.log.at(-1)?.text.startsWith("Nobody takes")) setNotice("Nobody took your offer");
+    hadOffer.current = !!state.trade && state.trade.from === me;
+  }, [state, me]);
 
   const status = statusText(state, seats, me);
   const dice = state.dice;
@@ -515,6 +523,7 @@ export function Table({ state, seats, me, dispatch, onExit, onNewGame, banner }:
       {state.phase === "over" && modal !== "log" && (
         <GameOver state={state} seats={seats} me={me} onExit={onExit} onNewGame={onNewGame} onLog={() => setModal("log")} />
       )}
+      {notice && <Toast message={notice} onClose={() => setNotice(null)} />}
       {modal === "log" && <LogModal state={state} seats={seats} onClose={() => setModal(null)} />}
     </div>
   );
@@ -528,10 +537,10 @@ function OfferPanel({ state, seats, me, dispatch }: { state: GameState; seats: S
       <div className="offer-title">{mine ? "Your offer" : `${seats[t.from].name} offers`}</div>
       <div className="offer-body">
         <div>
-          <span className="muted">gives</span> <HandSummary hand={t.give} />
+          <span className="muted">{mine ? "You give" : me !== null ? "You get" : "Gives"}</span> <HandSummary hand={t.give} />
         </div>
         <div>
-          <span className="muted">wants</span> <HandSummary hand={t.get} />
+          <span className="muted">{mine ? "You get" : me !== null ? "You give" : "Wants"}</span> <HandSummary hand={t.get} />
         </div>
       </div>
       <div className="offer-responses">
@@ -555,7 +564,7 @@ function OfferPanel({ state, seats, me, dispatch }: { state: GameState; seats: S
         </button>
       )}
       {!mine && me !== null && t.responses[me] === "pending" && !canAfford(state.players[me].hand, t.get) && (
-        <div className="muted small-note">You don't have the cards they want, so you can only decline.</div>
+        <div className="muted small-note">You don't have the cards they want, so you'll pass on this one.</div>
       )}
       {!mine && me !== null && t.responses[me] === "pending" && (
         <div className="turn-row">
@@ -595,11 +604,11 @@ function DiscardModal({ state, me, dispatch }: { state: GameState; me: number; d
   const [pick, setPick] = useState<Hand>(emptyHand());
   const hand = state.players[me].hand;
   return (
-    <ModalShell title={`The robber takes ${need}`}>
-      <p className="muted">You hold more than 7 cards. Choose {need} to drop.</p>
+    <ModalShell title={`Discard ${plural(need, "card")}`}>
+      <p className="muted">A 7 was rolled and you hold more than 7 cards. Choose half to give back to the bank.</p>
       <HandPicker value={pick} onChange={(h) => handSize(h) <= need && setPick(h)} max={hand} />
       <button className="primary-btn wide" disabled={handSize(pick) !== need} onClick={() => dispatch({ type: "discard", player: me, cards: pick })}>
-        Drop {handSize(pick)} / {need}
+        Discard {handSize(pick)} / {need}
       </button>
     </ModalShell>
   );
@@ -827,7 +836,7 @@ export function RulesModal({ onClose, vpToWin = 10 }: { onClose: () => void; vpT
           </li>
         </ul>
         <p>
-          <b>A roll of 7</b> brings the robber: anyone with more than 7 cards drops half, then the roller moves the robber to a new tile. That tile stops
+          <b>A roll of 7</b> brings the robber: anyone with more than 7 cards discards half, then the roller moves the robber to a new tile. That tile stops
           paying, and the roller steals a card from someone with a building on it. A <b>Knight</b> card moves the robber too, even before you roll.
         </p>
         <p>

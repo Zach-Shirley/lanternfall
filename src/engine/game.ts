@@ -54,7 +54,7 @@ export function newGame({ names, seed, options }: NewGameOptions): GameState {
   if (names.length < 2 || names.length > 6) throw new Error("Hex Settlers needs 2 to 6 players");
   const large = names.length >= 5;
   const rng = new Rng(seed);
-  const board = generateBoard(rng, large ? "large" : "standard");
+  const board = generateBoard(rng, large ? "large" : "standard", options?.balancedMap === true);
   const deck = rng.shuffle(deckFor(large));
   const n = names.length;
   const players: Player[] = names.map((name) => ({
@@ -442,7 +442,7 @@ function applyBuild(s: GameState, a: Extract<Action, { type: "build" }>) {
       pl.settlementsLeft--;
       s.setup.lastSettlement = a.at;
       s.setup.step = "road";
-      log(s, p, `${pl.name} builds a settlement.`);
+      log(s, p, `${pl.name} builds a Settlement.`);
       if (s.setup.pos >= s.playerCount) giveSetupResources(s, p, a.at);
       return;
     }
@@ -499,7 +499,7 @@ function applyBuild(s: GameState, a: Extract<Action, { type: "build" }>) {
     pay(s, p, COSTS.settlement);
     s.buildings[a.at] = { owner: p, kind: "settlement" };
     pl.settlementsLeft--;
-    log(s, p, `${pl.name} builds a settlement.`);
+    log(s, p, `${pl.name} builds a Settlement.`);
     updateLongestRoad(s);
   } else if (a.kind === "city") {
     if (pl.citiesLeft <= 0) fail("No Cities left");
@@ -508,7 +508,7 @@ function applyBuild(s: GameState, a: Extract<Action, { type: "build" }>) {
     s.buildings[a.at] = { owner: p, kind: "city" };
     pl.citiesLeft--;
     pl.settlementsLeft++;
-    log(s, p, `${pl.name} raises a City.`);
+    log(s, p, `${pl.name} builds a City.`);
   } else {
     fail("Unknown building");
   }
@@ -574,7 +574,7 @@ function step(s: GameState, a: Action) {
       pay(s, p, a.cards);
       s.stats.discarded[p] += need;
       s.pendingDiscard[p] = 0;
-      log(s, p, `${pl.name} drops ${need} cards to the robber.`);
+      log(s, p, `${pl.name} discards ${need} cards.`);
       if (s.pendingDiscard.every((n) => n === 0)) startRobber(s, "main");
       break;
     }

@@ -989,11 +989,16 @@ input {
 .picker-card:disabled {
   opacity: 0.4;
 }
+.picker-card.picked {
+  opacity: 1;
+  border-color: var(--crimson);
+}
 .picker-count {
   position: absolute;
   top: -7px;
   right: -7px;
   background: var(--crimson);
+  color: #fff;
   border-radius: 999px;
   min-width: 22px;
   height: 22px;
@@ -1251,7 +1256,7 @@ input {
     border-top: 1px solid var(--line2);
     padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
     gap: 6px;
-    box-shadow: 0 -12px 40px -10px rgba(0, 0, 0, 0.8);
+    box-shadow: 0 -4px 14px -6px rgba(0, 0, 0, 0.45);
   }
   /* Phone bar: build buttons on top, then dice beside Trade / End turn. */
   .actions {
@@ -1814,4 +1819,76 @@ input {
 .game-options {
   font-size: 12px;
   padding: 4px 2px 0;
+}
+
+/* Harbor rates: big enough to read on a phone, outlined so they hold up on any resource colour. */
+.harbor-text {
+  font-size: 17px;
+  font-weight: 800;
+  fill: #2b1d10;
+  stroke: #f7ecd2;
+  stroke-width: 3.5px;
+  paint-order: stroke;
+}
+.more-options {
+  display: flex;
+  flex-direction: column;
+}
+.more-options summary {
+  cursor: pointer;
+  padding: 10px 0;
+  font-weight: 600;
+  color: var(--muted);
+}
+.more-options summary .muted {
+  font-weight: 400;
+}
+.more-options .setup-row {
+  margin-top: 10px;
+}
+@media (max-width: 540px) {
+  /* Everyone's score in view above the pinned bar, instead of one card per row below it. */
+  .players,
+  .players.compact {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .players .player,
+  .players.compact .player {
+    padding: 5px 9px;
+    min-width: 0;
+  }
+  .player-name .tag:not(.warn) {
+    display: none;
+  }
+  .players .player-stats {
+    font-size: 11px;
+    gap: 2px 7px;
+    margin-top: 0;
+  }
+  .players .vp {
+    font-size: 18px;
+  }
+}
+@media (pointer: coarse) {
+  .vertex-target circle:first-child {
+    r: 27px;
+  }
+}
+@media (max-width: 540px) {
+  .wordmark.small {
+    font-size: 19px;
+    white-space: nowrap;
+  }
+  .dev-card {
+    width: 148px;
+    padding: 6px 9px;
+  }
+  .dev-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
 }

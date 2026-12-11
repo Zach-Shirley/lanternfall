@@ -195,9 +195,11 @@ export interface GameOptions {
   friendlyRobber: boolean;
   /** Rolls are dealt from a shuffled deck of all 36 dice combinations, so streaks are rarer. */
   balancedDice: boolean;
+  /** Same-terrain tiles never touch and no corner is worth more than 12 pips. */
+  balancedMap: boolean;
 }
 
-export const DEFAULT_OPTIONS: GameOptions = { vpToWin: VP_TO_WIN, friendlyRobber: false, balancedDice: false };
+export const DEFAULT_OPTIONS: GameOptions = { vpToWin: VP_TO_WIN, friendlyRobber: false, balancedDice: false, balancedMap: false };
 
 /** Clamp untrusted or partial options to legal values. */
 export function normalizeOptions(o: Partial<GameOptions> | undefined): GameOptions {
@@ -205,6 +207,7 @@ export function normalizeOptions(o: Partial<GameOptions> | undefined): GameOptio
   return {
     vpToWin: Number.isInteger(vp) && vp >= 8 && vp <= 15 ? vp : DEFAULT_OPTIONS.vpToWin,
     friendlyRobber: o?.friendlyRobber === true,
-    balancedDice: o?.balancedDice === true
+    balancedDice: o?.balancedDice === true,
+    balancedMap: o?.balancedMap === true
   };
 }

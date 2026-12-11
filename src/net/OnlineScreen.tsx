@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { canAfford } from "../engine/game";
 import { DEFAULT_OPTIONS, type Action } from "../engine/types";
 import type { SeatInfo } from "../ui/model";
 import { OptionsPicker, Toast } from "../ui/parts";
@@ -24,7 +25,18 @@ export function OnlineScreen({ onExit }: { onExit: () => void }) {
 
   const snap = net.snapshot;
   const last = snap ? null : lastSession();
+  // An offer we can't meet has only one answer: give it, after a moment to see what was asked.
+  const view = snap?.stage === "playing" ? snap.view : null;
+  const cantMeet = !!view?.trade && view.phase === "main" && view.trade.responses[snap!.you] === "pending" && !canAfford(view.players[snap!.you].hand, view.trade.get);
+  useEffect(() => {
+    if (!cantMeet) return;
+    const t = setTimeout(() => void net.act({ type: "respondTrade", player: snap!.you, accept: false }), 1400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cantMeet]);
+
   const leave = async () => {
+    if (snap?.stage === "playing" && snap.view?.phase !== "over" && !window.confirm("Leave this game? A bot takes over your seat.")) return;
     await net.leave();
     onExit();
   };

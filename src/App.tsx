@@ -4,7 +4,7 @@ import { DEFAULT_OPTIONS, type GameOptions, type GameState } from "./engine/type
 import type { SeatInfo } from "./ui/model";
 import { OnlineScreen } from "./net/OnlineScreen";
 import { lastSession, storedSession } from "./net/useOnline";
-import { OptionsPicker, Toast } from "./ui/parts";
+import { OptionsPicker, Toast, optionsSummary } from "./ui/parts";
 import { RulesModal, Table } from "./ui/Table";
 import { PLAYER_COLORS } from "./ui/theme";
 import { clearLocalGame, savedLocalGame, useLocalGame, type LocalConfig } from "./ui/useLocalGame";
@@ -154,7 +154,12 @@ function Menu({
               </button>
             </div>
           </div>
-          <OptionsPicker options={options} onChange={(patch) => setOptions((o) => ({ ...o, ...patch }))} />
+          <details className="more-options">
+            <summary>
+              House rules <span className="muted">{optionsSummary(options) || "Standard"}</span>
+            </summary>
+            <OptionsPicker options={options} onChange={(patch) => setOptions((o) => ({ ...o, ...patch }))} />
+          </details>
         </div>
 
         <button

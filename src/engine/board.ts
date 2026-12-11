@@ -146,20 +146,46 @@ function harborEdges(board: Board, count: number, rng: Rng, size: BoardSize): nu
   throw new Error("could not place harbors");
 }
 
-export function generateBoard(rng: Rng, size: BoardSize = "standard"): Board {
+/** Swap random pairs of tiles, keeping every swap that doesn't add problems, until none are left (bounded). */
+function settle(rng: Rng, tiles: Tile[], problems: () => number, swap: (a: Tile, b: Tile) => void) {
+  let now = problems();
+  for (let i = 0; now > 0 && i < 5000; i++) {
+    const a = tiles[rng.int(tiles.length)];
+    const b = tiles[rng.int(tiles.length)];
+    swap(a, b);
+    const next = problems();
+    if (next <= now) now = next;
+    else swap(a, b);
+  }
+}
+
+export function generateBoard(rng: Rng, size: BoardSize = "standard", balanced = false): Board {
   const board = buildGeometry(size);
   const bags = BAGS[size];
   const terrains = rng.shuffle([...bags.terrain]);
   board.tiles.forEach((t, i) => (t.terrain = terrains[i]));
+  const touching = board.tiles.flatMap((x) => board.tiles.filter((y) => x.id < y.id && tilesAreAdjacent(x, y)).map((y) => [x, y] as const));
+  if (balanced) {
+    const clashes = () => touching.filter(([x, y]) => x.terrain !== "desert" && x.terrain === y.terrain).length;
+    const swap = (x: Tile, y: Tile) => ([x.terrain, y.terrain] = [y.terrain, x.terrain]);
+    settle(rng, board.tiles, clashes, swap);
+  }
 
   const land = board.tiles.filter((t) => t.terrain !== "desert");
+  const isRed = (t: Tile) => t.number === 6 || t.number === 8;
   // Shuffle numbers until no two red numbers (6 and 8) touch.
   for (let attempt = 0; attempt < 3000; attempt++) {
     const numbers = rng.shuffle([...bags.numbers]);
     land.forEach((t, i) => (t.number = numbers[i]));
-    const red = land.filter((t) => t.number === 6 || t.number === 8);
-    const clash = red.some((a) => red.some((b) => a !== b && tilesAreAdjacent(a, b)));
-    if (!clash) break;
+    if (!touching.some(([x, y]) => isRed(x) && isRed(y))) break;
+  }
+  if (balanced) {
+    // Then swap numbers until no corner is worth more than 12 pips, still keeping the red numbers apart.
+    const excess = () =>
+      touching.filter(([x, y]) => isRed(x) && isRed(y)).length * 10 +
+      board.vertices.reduce((n, v) => n + Math.max(0, v.tiles.reduce((m, id) => m + pips(board.tiles[id].number), 0) - 12), 0);
+    const swap = (x: Tile, y: Tile) => ([x.number, y.number] = [y.number, x.number]);
+    settle(rng, land, excess, swap);
   }
 
   const kinds = rng.shuffle([...bags.harbors]);
